@@ -32,6 +32,13 @@ public interface RadioProtocol {
      * A node the radio has heard or keeps as a contact. lastHeardMillis is 0 when unknown;
      * snr and hops are null when the radio does not report them (hops 0 means direct).
      */
+    /**
+     * The connected radio's own health (0.2.4). Any value the radio does not report is null.
+     * powered means it runs on external power (Meshtastic reports no battery percent then).
+     */
+    record Health(Integer batteryPercent, Integer millivolts, boolean powered, Float channelUtilization,
+                  Float airUtilTx, Long uptimeSeconds, Long storageUsedKb, Long storageTotalKb) {}
+
     record Node(String id, String name, String shortId, int kind, long lastHeardMillis, Float snr, Integer hops) {
         public static final int MESHTASTIC = 0;
         public static final int COMPANION = 1;
@@ -58,6 +65,8 @@ public interface RadioProtocol {
         void failed(String information);
         /** A sent message moved on: SENT, DELIVERED or FAILED. */
         default void delivery(long sendId, int state) {}
+        /** The radio reported its battery, power, airtime, uptime or storage. */
+        default void health(Health health) {}
         /** The nodes this radio knows about, replacing the previous list. */
         default void nodes(List<Node> nodes) {}
         /** The radio reported new setup values (region, preset or names). */
