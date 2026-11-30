@@ -26,10 +26,19 @@ public final class MeshtasticProtocolTest {
         protocol.onBytes(hex("520b080112051a034f70731802")); // Enabled secondary slot 1 named Ops.
         protocol.onBytes(hex("2a0432020801")); // LoRa use_preset=true and default LONG_FAST.
         protocol.onBytes(hex("22090822120512034a6f6f")); // Node 34, long name Joo.
+        // Own node 17 with DeviceMetrics: battery 87, voltage 4.05, channel use 12.5, airtime 1.25, uptime 3600.
+        protocol.onBytes(hex("2218081132140857159a9981401d00004841250000a03f28901c"));
         byte[] configComplete = configRequest.clone();
         configComplete[0] = 0x38;
         protocol.onBytes(configComplete);
         check(radio.ready && radio.destinations.size() == 3, "config exposes two channels and one peer");
+        check(radio.health != null && radio.health.batteryPercent() == 87 && radio.health.millivolts() == 4050
+                && radio.health.channelUtilization() == 12.5f && radio.health.airUtilTx() == 1.25f
+                && radio.health.uptimeSeconds() == 3600 && !radio.health.powered(), "own device metrics at connect");
+        // Telemetry from the own node: battery 101 (external power), voltage 4.2.
+        protocol.onBytes(hex("12190d1100000015ffffffff220d08431209120708651566668640"));
+        check(radio.health.powered() && radio.health.batteryPercent() == null && radio.health.millivolts() == 4200,
+                "own telemetry updates power");
         check(radio.destinations.get(0).label().equals("LongFast"), "primary preset name");
         check(radio.nodes.size() == 1 && radio.nodes.get(0).name().equals("Joo")
                 && radio.nodes.get(0).shortId().equals("!00000022"), "node list has the peer, not the own node");
@@ -147,6 +156,7 @@ public final class MeshtasticProtocolTest {
         final List<byte[]> writes = new ArrayList<>();
         List<RadioProtocol.Destination> destinations = List.of();
         List<RadioProtocol.Node> nodes = List.of();
+        RadioProtocol.Health health;
         final java.util.Map<Long, Integer> deliveries = new java.util.HashMap<>();
         RadioProtocol.Destination reply;
         int reads;
@@ -163,6 +173,7 @@ public final class MeshtasticProtocolTest {
         @Override public void ready() { ready = true; }
         @Override public void destinations(List<RadioProtocol.Destination> values) { destinations = values; }
         @Override public void nodes(List<RadioProtocol.Node> values) { nodes = values; }
+        @Override public void health(RadioProtocol.Health value) { health = value; }
         @Override public void delivery(long sendId, int state) { deliveries.put(sendId, state); }
         @Override public void message(RadioProtocol.Destination replyTo, String senderId, String author,
                 String body, long timestampMillis) {

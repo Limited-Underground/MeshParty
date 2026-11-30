@@ -25,6 +25,13 @@ public final class MeshCoreNodesTest {
                 "cc".repeat(32), "cccccccccccc", "Odd");
         check(direct.kind() == RadioProtocol.Node.COMPANION && direct.hops() == 0, "unknown type reads as companion; 0 is direct");
         check(direct.lastHeardMillis() == 1_650_000_000_000L, "without an update time the advert time is used");
+        // RESP_CODE_BATT_AND_STORAGE: 3,912 mV, 120 KB used of 512 KB; and an older 3-byte reply.
+        RadioProtocol.Health battery = MeshCoreProtocol.batteryAndStorage(
+                new byte[] {12, (byte) 0x48, 0x0f, 120, 0, 0, 0, 0, 2, 0, 0});
+        check(battery.millivolts() == 3912 && battery.storageUsedKb() == 120 && battery.storageTotalKb() == 512,
+                "battery millivolts and storage");
+        RadioProtocol.Health older = MeshCoreProtocol.batteryAndStorage(new byte[] {12, (byte) 0x48, 0x0f});
+        check(older.millivolts() == 3912 && older.storageTotalKb() == null, "older reply has no storage");
         System.out.println("MeshCore nodes host checks passed");
     }
 

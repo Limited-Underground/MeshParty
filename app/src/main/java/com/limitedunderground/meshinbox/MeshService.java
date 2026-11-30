@@ -62,7 +62,7 @@ public final class MeshService extends Service {
 
     public record RadioState(String name, String address, String status, boolean active,
                              boolean ready, List<RadioProtocol.Destination> destinations,
-                             List<RadioProtocol.Node> nodes) {}
+                             List<RadioProtocol.Node> nodes, RadioProtocol.Health health) {}
 
     public record Message(long id, Network network, RadioProtocol.Destination replyTo,
                           String author, String body, long timestampMillis, boolean outgoing,
@@ -291,7 +291,7 @@ public final class MeshService extends Service {
             if (!moderation.blocksDestination(network, target)) visible.add(target);
         }
         return new RadioState(session.name, session.address, session.status.get(), session.active,
-                session.ready, List.copyOf(visible), session.nodes);
+                session.ready, List.copyOf(visible), session.nodes, session.ready ? session.health : null);
     }
 
     public String notice(Network network) {
@@ -730,6 +730,7 @@ public final class MeshService extends Service {
         private MeshCoreSetup.Request expectedMeshCore;
         private List<RadioProtocol.Destination> destinations = List.of();
         private List<RadioProtocol.Node> nodes = List.of();
+        private RadioProtocol.Health health;
         /** Send ID from the protocol to the message it belongs to, until delivery is final. */
         private final Map<Long, Long> deliveries = new HashMap<>();
 
@@ -811,6 +812,13 @@ public final class MeshService extends Service {
                     }
                     checkSetup();
                     publishRadioState();
+                }
+
+                @Override
+                public void health(RadioProtocol.Health reported) {
+                    if (!isCurrent(token)) return;
+                    health = reported;
+                    publish();
                 }
 
                 @Override
@@ -982,6 +990,7 @@ public final class MeshService extends Service {
             ready = false;
             destinations = List.of();
             nodes = List.of();
+            health = null;
             // The link is gone: nothing more will arrive for messages still waiting.
             for (Long messageId : List.copyOf(deliveries.values())) settleDelivery(messageId);
             deliveries.clear();

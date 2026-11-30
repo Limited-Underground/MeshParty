@@ -689,11 +689,45 @@ public final class MainActivity extends Activity {
                 configure.setOnClickListener(view -> showMeshCoreSetup());
                 card.addView(configure, withTop(4));
             }
+            if (state.ready() && state.health() != null) addHealth(card, state.health());
             if (state.ready()) addNodes(card, network, state.nodes());
             radioCards.addView(card, withTop(10));
         }
         radioCards.addView(label(getString(R.string.radios_hint),
                 13, muted, false), withTop(14));
+    }
+
+    /** Battery, power, airtime, uptime and storage the radio reports (0.2.4). */
+    private void addHealth(LinearLayout card, RadioProtocol.Health health) {
+        List<String> power = new ArrayList<>();
+        if (health.powered()) power.add(getString(R.string.health_powered));
+        else if (health.batteryPercent() != null) power.add(getString(R.string.health_battery_percent, health.batteryPercent()));
+        if (health.millivolts() != null) {
+            power.add(getString(R.string.health_voltage, String.format(Locale.getDefault(), "%.2f", health.millivolts() / 1000f)));
+        }
+        if (health.uptimeSeconds() != null) power.add(getString(R.string.health_uptime, uptime(health.uptimeSeconds())));
+        List<String> air = new ArrayList<>();
+        if (health.channelUtilization() != null) {
+            air.add(getString(R.string.health_channel_use, String.format(Locale.getDefault(), "%.1f", health.channelUtilization())));
+        }
+        if (health.airUtilTx() != null) {
+            air.add(getString(R.string.health_air_use, String.format(Locale.getDefault(), "%.1f", health.airUtilTx())));
+        }
+        if (health.storageUsedKb() != null && health.storageTotalKb() != null) {
+            air.add(getString(R.string.health_storage, health.storageUsedKb(), health.storageTotalKb()));
+        }
+        if (power.isEmpty() && air.isEmpty()) return;
+        card.addView(label(getString(R.string.health_title), 14, ink, true), withTop(12));
+        if (!power.isEmpty()) card.addView(label(String.join(" · ", power), 13, muted, false), withTop(3));
+        if (!air.isEmpty()) card.addView(label(String.join(" · ", air), 13, muted, false), withTop(2));
+    }
+
+    private String uptime(long seconds) {
+        long minutes = seconds / 60;
+        if (minutes < 60) return getString(R.string.health_minutes, (int) minutes);
+        long hours = minutes / 60;
+        if (hours < 48) return getString(R.string.health_hours, (int) hours);
+        return getString(R.string.health_days, (int) (hours / 24));
     }
 
     private static final int NODES_SHOWN = 8;
@@ -1394,7 +1428,7 @@ public final class MainActivity extends Activity {
 
     private RadioState radioState(Network network) {
         if (service != null) return service.state(network);
-        return new RadioState(null, null, getString(R.string.text_status_offline), false, false, List.of(), List.of());
+        return new RadioState(null, null, getString(R.string.text_status_offline), false, false, List.of(), List.of(), null);
     }
 
     private String destinationLabel(Destination destination) {

@@ -28,6 +28,8 @@ final class MeshtasticProtocol implements RadioProtocol {
     private static final int NODE_INFO = 4;
     private static final int ROUTING = 5;
     private static final int ADMIN = 6;
+    private static final int TELEMETRY = 67;
+    private static final int POWERED = 101;
     private static final int LORA_CONFIG_TYPE = 5;
     private static final int ADMIN_BAD_SESSION_KEY = 36;
     private static final int MAX_RETRANSMIT = 5;
@@ -43,6 +45,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     private final Map<Long, Peer> peers = new LinkedHashMap<>();
     private final Map<Long, Heard> heard = new LinkedHashMap<>();
     private List<Node> advertisedNodes = List.of();
+    private Health health;
     private final Map<String, Route> routes = new LinkedHashMap<>();
     private final Map<Long, Route> pending = new LinkedHashMap<>();
     private List<Destination> advertised = List.of();
@@ -106,6 +109,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         peers.clear();
         heard.clear();
         advertisedNodes = List.of();
+        health = null;
         routes.clear();
         pending.clear();
         advertised = List.of();
@@ -166,6 +170,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 updatePeer(number, node.message(2), (int) node.number(7), node.number(11) != 0);
             }
             readNodeInfo(number, node);
+            if (number == ownNode && node.contains(6)) readDeviceMetrics(node.message(6));
         } else if (frame.contains(5)) {
             Proto configuration = frame.message(5);
             if (configuration.contains(6)) updateLora(configuration.binary(6));
@@ -179,6 +184,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             ready = true;
             publishDestinations();
             publishNodes();
+            if (health != null) events.health(health);
             if (link != null) events.ready();
         } else if (ready && frame.contains(2)) {
             receivePacket(frame.message(2));
@@ -229,6 +235,28 @@ final class MeshtasticProtocol implements RadioProtocol {
             publishDestinations();
             publishNodes();
         }
+    }
+
+    /** DeviceMetrics: battery_level 1 (101 = external power), voltage 2, channel_utilization 3,
+     *  air_util_tx 4, uptime_seconds 5. */
+    private void readDeviceMetrics(Proto metrics) {
+        Integer battery = null;
+        boolean powered = false;
+        if (metrics.contains(1)) {
+            long level = metrics.number(1);
+            if (level > 100) powered = level == POWERED;
+            else battery = (int) level;
+        }
+        Integer millivolts = metrics.contains(2)
+                ? Math.round(Float.intBitsToFloat((int) metrics.number(2)) * 1000f) : null;
+        if (millivolts != null && millivolts <= 0) millivolts = null;
+        Float channel = metrics.contains(3) ? Float.intBitsToFloat((int) metrics.number(3)) : null;
+        Float air = metrics.contains(4) ? Float.intBitsToFloat((int) metrics.number(4)) : null;
+        Long uptime = metrics.contains(5) ? metrics.number(5) : null;
+        Health next = new Health(battery, millivolts, powered, channel, air, uptime, null, null);
+        if (next.equals(health)) return;
+        health = next;
+        if (ready) events.health(health);
     }
 
     /** Last heard, signal and hops from the radio's node database (NodeInfo fields 4, 5 and 9). */
@@ -325,6 +353,14 @@ final class MeshtasticProtocol implements RadioProtocol {
         }
         if (port == ADMIN) {
             if (from == ownNode || from == 0) receiveAdmin(data);
+            return;
+        }
+        if (port == TELEMETRY) {
+            // The radio's own device telemetry; other nodes' telemetry is not shown yet.
+            if (from == ownNode) {
+                Proto telemetry = Proto.parse(data.binary(2));
+                if (telemetry.contains(2)) readDeviceMetrics(telemetry.message(2));
+            }
             return;
         }
         if (!isNode(from) || from == ownNode || (to != BROADCAST && to != ownNode)) return;

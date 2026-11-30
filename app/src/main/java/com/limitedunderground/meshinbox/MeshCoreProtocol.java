@@ -30,6 +30,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final byte SYNC_NEXT_MESSAGE = 10;
     private static final byte DEVICE_QUERY = 22;
     private static final byte GET_CHANNEL = 31;
+    private static final byte GET_BATTERY_AND_STORAGE = 20;
     private static final byte PROTOCOL_VERSION = 3;
 
     private static final int OK = 0;
@@ -47,6 +48,9 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final int CHANNEL_MESSAGE_V3 = 17;
     private static final int CHANNEL_INFO = 18;
     private static final int CHANNEL_DATA = 27;
+    private static final int BATTERY_AND_STORAGE = 12;
+    // Ask for battery and storage at connect, then every 10 polls (5 minutes).
+    private static final int BATTERY_EVERY_POLLS = 10;
     private static final int SEND_CONFIRMED = 0x82;
     private static final int MESSAGES_WAITING = 0x83;
     private static final int NEW_CONTACT = 0x8A;
@@ -66,7 +70,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final long POLL_INTERVAL_MS = 30_000;
     private static final long MAX_ACK_WAIT_MS = 120_000;
 
-    private enum Operation { START, DEVICE, CONTACTS, CHANNEL, DRAIN, SEND_DIRECT, SEND_CHANNEL,
+    private enum Operation { START, DEVICE, CONTACTS, CHANNEL, DRAIN, BATTERY, SEND_DIRECT, SEND_CHANNEL,
         SETUP_RADIO, SETUP_NAME, SETUP_ADVERT, SETUP_READ }
 
     private record SetupStep(Operation operation, byte[] frame) {}
@@ -84,6 +88,9 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private final Map<Integer, AckWait> expectedAcks = new HashMap<>();
     private final Runnable ackExpiry = this::removeExpiredAcks;
     private long nextSendId;
+    private boolean batteryDue;
+    private boolean batteryUnsupported;
+    private int pollsSinceBattery;
     private long sendingId;
     private final ArrayDeque<SetupStep> setupSteps = new ArrayDeque<>();
     private MeshCoreSetup.Current radioSetup;
@@ -133,6 +140,9 @@ public final class MeshCoreProtocol implements RadioProtocol {
         queuedSend = null;
         ready = false;
         waitingMessages = false;
+        batteryDue = false;
+        batteryUnsupported = false;
+        pollsSinceBattery = 0;
         contactsStarted = false;
         nextChannel = 0;
         channelCount = 0;
@@ -229,7 +239,8 @@ public final class MeshCoreProtocol implements RadioProtocol {
             throw new IllegalArgumentException(Text.t("text_mc_limit", "MeshCore allows %1$d UTF-8 bytes for this destination.", limit));
         }
         validateDestination(destination);
-        if (queuedSend != null || !setupSteps.isEmpty() || (operation != null && operation != Operation.DRAIN)) {
+        if (queuedSend != null || !setupSteps.isEmpty()
+                || (operation != null && operation != Operation.DRAIN && operation != Operation.BATTERY)) {
             throw new IllegalStateException(Text.t("text_mc_busy", "MeshCore is still processing a message. Try again shortly."));
         }
         long sendId = ++nextSendId;
@@ -285,6 +296,12 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 queryNextChannel();
             }
             case DRAIN -> receiveQueuedMessage(code, frame);
+            case BATTERY -> {
+                if (code != BATTERY_AND_STORAGE || frame.length < 3) return;
+                finishCommand();
+                events.health(batteryAndStorage(frame));
+                runWork();
+            }
             case SEND_DIRECT -> {
                 if (code != SENT || frame.length < 10) return;
                 int ack = readInt(frame, 2);
@@ -347,6 +364,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         }
         ready = true;
         waitingMessages = true;
+        batteryDue = true;
         publishDestinations();
         if (events != null) events.ready();
         runWork();
@@ -357,6 +375,10 @@ public final class MeshCoreProtocol implements RadioProtocol {
         if (!ready) return;
         removeExpiredAcks();
         waitingMessages = true;
+        if (++pollsSinceBattery >= BATTERY_EVERY_POLLS) {
+            pollsSinceBattery = 0;
+            batteryDue = true;
+        }
         runWork();
         if (ready) handler.postDelayed(poll, POLL_INTERVAL_MS);
     }
@@ -377,6 +399,11 @@ public final class MeshCoreProtocol implements RadioProtocol {
             }
             events.notice(Text.t("text_mc_destination_changed", "MeshCore destination changed before the message could be sent."));
             events.delivery(outgoing.sendId(), FAILED);
+        }
+        if (batteryDue && !batteryUnsupported && ready && operation == null) {
+            batteryDue = false;
+            command(Operation.BATTERY, new byte[] { GET_BATTERY_AND_STORAGE });
+            return;
         }
         if (waitingMessages && ready && operation == null) {
             waitingMessages = false;
@@ -475,6 +502,25 @@ public final class MeshCoreProtocol implements RadioProtocol {
     }
 
     /**
+     * RESP_CODE_BATT_AND_STORAGE: battery millivolts (uint16), then storage used and total in KB
+     * (uint32 each) on firmware that reports them.
+     */
+    static Health batteryAndStorage(byte[] frame) {
+        int millivolts = (frame[1] & 0xff) | (frame[2] & 0xff) << 8;
+        Long used = null;
+        Long total = null;
+        if (frame.length >= 11) {
+            used = Integer.toUnsignedLong(readInt(frame, 3));
+            total = Integer.toUnsignedLong(readInt(frame, 7));
+            if (total == 0) {
+                used = null;
+                total = null;
+            }
+        }
+        return new Health(null, millivolts > 0 ? millivolts : null, false, null, null, null, used, total);
+    }
+
+    /**
      * The contact as a node: its type, the path length the radio keeps for it (-1 = not known yet,
      * sent by flood) and when the radio last updated it. MeshCore keeps no signal per contact.
      */
@@ -563,6 +609,11 @@ public final class MeshCoreProtocol implements RadioProtocol {
             finishCommand();
             nextChannel++;
             queryNextChannel();
+        } else if (operation == Operation.BATTERY) {
+            // An older radio without this command: stop asking.
+            batteryUnsupported = true;
+            finishCommand();
+            runWork();
         } else if (operation == Operation.SEND_DIRECT || operation == Operation.SEND_CHANNEL) {
             finishCommand();
             events.notice(Text.t("text_mc_message_rejected", "MeshCore radio rejected the message (error %1$d).", error));
@@ -598,13 +649,19 @@ public final class MeshCoreProtocol implements RadioProtocol {
             setupFailed(Text.t("text_setup_no_answer", "The radio did not answer the %1$s command.", operationLabel()));
             return;
         }
+        if (operation == Operation.BATTERY) {
+            batteryUnsupported = true;
+            finishCommand();
+            runWork();
+            return;
+        }
         if (operation != null) fail(Text.t("text_mc_no_response", "MeshCore radio did not respond to the %1$s command.", operationLabel()));
     }
 
     private String operationLabel() {
         return switch (operation) {
             case START -> Text.t("text_mc_op_start", "app start");
-            case DEVICE -> Text.t("text_mc_op_device", "device information");
+            case DEVICE, BATTERY -> Text.t("text_mc_op_device", "device information");
             case CONTACTS -> Text.t("text_mc_op_contacts", "contact list");
             case CHANNEL -> Text.t("text_mc_op_channel", "channel lookup");
             case DRAIN -> Text.t("text_mc_op_drain", "message retrieval");
