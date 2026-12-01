@@ -457,4 +457,5 @@
     <string name="text_join_no_answer">Радио није одговорио током додавања канала.</string>
     <string name="text_mc_op_join">додавање канала</string>
     <string name="text_join_sending">Додавање канала на ваш радио…</string>
+    <string name="text_join_slot_changed">Канали на вашем радију су се променили. Покушајте поново.</string>
 </resources>

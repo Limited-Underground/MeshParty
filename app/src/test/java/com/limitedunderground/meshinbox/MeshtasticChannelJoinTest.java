@@ -44,15 +44,21 @@ public class MeshtasticChannelJoinTest {
     }
 
     @Test
-    public void sharesEachNamedChannelWithTheRadioSettings() {
+    public void sharesEachNamedChannelAsAnAddLink() {
         List<ChannelLink.Share> shares = protocol.channelShares();
         assertEquals("the unnamed primary is not offered", 1, shares.size());
         assertEquals("Ops", shares.get(0).label());
+        assertTrue(shares.get(0).link().startsWith("https://meshtastic.org/e/?add=true#"));
         ChannelLink.Offer offer = ChannelLink.parse(shares.get(0).link());
         assertArrayEquals(OPS_KEY, offer.channels().get(0).key());
-        assertEquals(Boolean.TRUE, offer.usePreset());
-        assertEquals(Integer.valueOf(0), offer.preset());
-        assertEquals(Integer.valueOf(1), offer.region());
+        assertNull("no LoRa settings, as in the Meshtastic app's add links", offer.usePreset());
+    }
+
+    @Test
+    public void aKeylessSecondaryIsSharedWithThePrimaryKey() {
+        receive(channelFrame(3, ChannelLinkTest.settings("Nokey", new byte[0]), 2));
+        ChannelLink.Share share = protocol.channelShares().stream().filter(s -> s.label().equals("Nokey")).findFirst().orElseThrow();
+        assertArrayEquals(new byte[]{1}, ChannelLink.parse(share.link()).channels().get(0).key());
     }
 
     @Test
@@ -75,7 +81,10 @@ public class MeshtasticChannelJoinTest {
 
     @Test
     public void addsTheChannelAndReadsItBack() throws Exception {
-        protocol.joinChannels(offer(ChannelLinkTest.lora(true, 0, 1), "Hike", HIKE_KEY));
+        // The offered channel shares position (module_settings position_precision 32); the joined one must not.
+        byte[] withPosition = new ProtoWriter().raw(ChannelLinkTest.settings("Hike", HIKE_KEY))
+                .binaryField(7, new ProtoWriter().varintField(1, 32).bytes()).bytes();
+        protocol.joinChannels(MeshtasticProtocol.readChannelSet(new ProtoWriter().binaryField(1, withPosition).bytes()));
         Proto keyRequest = admin(radio.writes.get(0));
         assertEquals("asks for slot 2 to get a session key", 3, keyRequest.number(1));
         assertTrue("wants a response", decoded(radio.writes.get(0)).number(3) == 1);
@@ -89,7 +98,7 @@ public class MeshtasticChannelJoinTest {
         Proto written = set.message(33);
         assertEquals(2, written.number(1));
         assertEquals("secondary", 2, written.number(3));
-        assertArrayEquals(ChannelLinkTest.settings("Hike", HIKE_KEY), written.binary(2));
+        assertArrayEquals("module settings (position) left out", ChannelLinkTest.settings("Hike", HIKE_KEY), written.binary(2));
         assertEquals("reads slot 2 back", 3, admin(radio.writes.get(2)).number(1));
 
         receive(adminReply(radio.writes.get(2), new ProtoWriter()
@@ -114,6 +123,41 @@ public class MeshtasticChannelJoinTest {
         radio.writes.clear();
         protocol.joinChannels(offer(ChannelLinkTest.lora(true, 0, 1), "Hike", HIKE_KEY));
         assertEquals(1, radio.writes.size());
+    }
+
+    @Test
+    public void stopsWhenTheSlotIsNoLongerFree() throws Exception {
+        protocol.joinChannels(offer(null, "Hike", HIKE_KEY));
+        // Another app filled slot 2 since MeshParty connected.
+        receive(adminReply(radio.writes.get(0), new ProtoWriter()
+                .binaryField(2, channel(2, ChannelLinkTest.settings("Other", OPS_KEY), 2)).bytes()));
+        assertEquals("The channels on your radio changed. Try again.", radio.notice);
+        assertEquals("nothing written", 1, radio.writes.size());
+    }
+
+    @Test
+    public void aJoinTheRadioNeverAnswersEnds() {
+        protocol.joinChannels(offer(null, "Hike", HIKE_KEY));
+        assertThrows(IllegalStateException.class, () -> protocol.joinChannels(offer(null, "Hike", HIKE_KEY)));
+        assertTrue(protocol.expireJoin());
+        assertEquals("The radio did not answer while adding the channel.", radio.notice);
+        protocol.joinChannels(offer(null, "Hike", HIKE_KEY));
+    }
+
+    @Test
+    public void anUnrelatedAdminErrorDoesNotEndTheJoin() throws Exception {
+        protocol.refreshSetup();
+        byte[] setupRequest = radio.writes.get(0);
+        protocol.joinChannels(offer(null, "Hike", HIKE_KEY));
+        long id = packet(setupRequest).number(6);
+        byte[] data = new ProtoWriter().varintField(1, 5).binaryField(2, new ProtoWriter().varintField(3, 4).bytes())
+                .fixed32Field(6, id).bytes();
+        radio.notice = null;
+        receive(new ProtoWriter().binaryField(2, new ProtoWriter().fixed32Field(1, OWN).fixed32Field(2, OWN)
+                .binaryField(4, data).bytes()).bytes());
+        assertNull("the join is not blamed", radio.notice);
+        assertThrows("the join is still running", IllegalStateException.class,
+                () -> protocol.joinChannels(offer(null, "Hike", HIKE_KEY)));
     }
 
     @Test

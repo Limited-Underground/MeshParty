@@ -457,4 +457,5 @@
     <string name="text_join_no_answer">La radio n\'a pas répondu pendant l\'ajout du canal.</string>
     <string name="text_mc_op_join">ajout du canal</string>
     <string name="text_join_sending">Ajout du canal à votre radio…</string>
+    <string name="text_join_slot_changed">Les canaux de votre radio ont changé. Réessayez.</string>
 </resources>

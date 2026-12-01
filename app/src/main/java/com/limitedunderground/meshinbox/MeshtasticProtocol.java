@@ -35,7 +35,6 @@ final class MeshtasticProtocol implements RadioProtocol {
     /** Channel slots on a Meshtastic radio; slot 0 is the primary channel. */
     static final int MAX_CHANNELS = 8;
     private static final int ROLE_SECONDARY = 2;
-    private static final long JOIN_TIMEOUT_MS = 30_000;
     private static final int MAX_RETRANSMIT = 5;
     // Leave space for protobuf and public-key encryption overhead on the air.
     private static final int TEXT_LIMIT = 200;
@@ -73,7 +72,10 @@ final class MeshtasticProtocol implements RadioProtocol {
     private SetupStep setupStep = SetupStep.IDLE;
     private MeshtasticSetup.Request setupRequest;
     private JoinStep joinStep = JoinStep.IDLE;
-    private long joinStartedAt;
+    /** Admin requests sent for the current join; only their errors end it. */
+    private final Set<Long> joinRequests = new HashSet<>();
+    /** Target slots still to be confirmed free just before writing. */
+    private final Set<Integer> joinChecks = new HashSet<>();
     /** Channels to write once the radio has sent a session key, by slot. */
     private final Map<Integer, ChannelLink.Channel> joinWrites = new TreeMap<>();
 
@@ -114,6 +116,8 @@ final class MeshtasticProtocol implements RadioProtocol {
         setupRequest = null;
         joinStep = JoinStep.IDLE;
         joinWrites.clear();
+        joinRequests.clear();
+        joinChecks.clear();
         adminRequests.clear();
         regionRules.clear();
         channels.clear();
@@ -416,7 +420,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             // A successful acknowledgement keeps the id: the reply to a request may follow it.
             if (error == 0) return;
             adminRequests.remove(requestId);
-            if (joinStep != JoinStep.IDLE) {
+            if (joinRequests.remove(requestId)) {
                 failJoin(error == ADMIN_BAD_SESSION_KEY
                         ? Text.t("text_join_key_expired", "The radio refused the channel because its session key expired. Try again.")
                         : Text.t("text_join_refused_code", "The radio refused the channel (routing code %1$d).", error));
@@ -482,7 +486,9 @@ final class MeshtasticProtocol implements RadioProtocol {
         if (current == null) throw new IllegalStateException(Text.t("text_setup_not_reported", "The radio has not reported its settings yet."));
         String problem = MeshtasticSetup.validate(request, current.regionRules());
         if (problem != null) throw new IllegalArgumentException(problem);
-        if (setupStep == SetupStep.AWAITING_KEY) throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
+        if (setupStep == SetupStep.AWAITING_KEY || joinStep != JoinStep.IDLE) {
+            throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
+        }
         setupRequest = request;
         setupStep = SetupStep.AWAITING_KEY;
         sendAdmin(new ProtoWriter().varintField(5, LORA_CONFIG_TYPE).bytes(), true);
@@ -498,6 +504,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     private void receiveAdmin(Proto data) throws MalformedProtobuf {
         long requestId = data.number(6);
         if (!adminRequests.remove(requestId)) return;
+        joinRequests.remove(requestId);
         Proto admin = Proto.parse(data.binary(2));
         if (admin.contains(101)) sessionKey = admin.binary(101);
         boolean loraReply = false;
@@ -516,8 +523,9 @@ final class MeshtasticProtocol implements RadioProtocol {
         if (admin.contains(2)) {
             Proto channel = admin.message(2);
             updateChannel(channel);
-            if (joinStep == JoinStep.AWAITING_KEY) sendJoinWrites();
-            else if (joinStep == JoinStep.READBACK) confirmJoin((int) channel.number(1));
+            int index = (int) channel.number(1);
+            if (joinStep == JoinStep.AWAITING_KEY) checkJoinSlot(index);
+            else if (joinStep == JoinStep.READBACK) confirmJoin(index);
         }
     }
 
@@ -564,15 +572,25 @@ final class MeshtasticProtocol implements RadioProtocol {
         if (events != null) events.setupApplied();
     }
 
-    /** Every named channel on the radio, as a share link with the radio's LoRa settings (0.2.5). */
+    /**
+     * Every named channel on the radio as an "add" share link (0.2.5). Like the Meshtastic app's
+     * add links, it carries no LoRa settings, so scanning it never retunes a radio. A secondary
+     * channel without its own key uses the primary channel's key (firmware Channels::getKey),
+     * so the link carries that key.
+     */
     List<ChannelLink.Share> channelShares() {
         List<ChannelLink.Share> shares = new ArrayList<>();
         if (!ready) return shares;
+        Channel primary = channels.values().stream().filter(Channel::primary).findFirst().orElse(null);
         channels.forEach((index, channel) -> {
             if (channel.name().trim().isEmpty()) return;
-            ProtoWriter set = new ProtoWriter().binaryField(1, channel.settings());
-            if (loraConfig != null) set.binaryField(2, loraConfig);
-            shares.add(new ChannelLink.Share(channel.name(), ChannelLink.meshtastic(set.bytes())));
+            byte[] settings = channel.settings();
+            if (!channel.primary() && channel.psk().length == 0 && primary != null) {
+                byte[] rest = MeshtasticSetup.withoutFields(settings, Set.of(2));
+                if (rest != null) settings = new ProtoWriter().raw(rest).binaryField(2, primary.psk()).bytes();
+            }
+            byte[] set = new ProtoWriter().binaryField(1, settings).bytes();
+            shares.add(new ChannelLink.Share(channel.name(), ChannelLink.meshtastic(set)));
         });
         return shares;
     }
@@ -610,18 +628,40 @@ final class MeshtasticProtocol implements RadioProtocol {
 
     /**
      * Adds the link's channels as secondary channels in free slots. Nothing else on the radio
-     * changes: the primary channel and LoRa settings stay as they are. The radio is asked for a
-     * channel first, so the change carries the session key it returns; each new slot is read back.
+     * changes: the primary channel and LoRa settings stay as they are. Each target slot is read
+     * first, which also brings the session key, and the join stops if one is no longer free. Each
+     * new slot is read back. MeshService calls expireJoin() if the radio stops answering.
      */
     void joinChannels(ChannelLink.Offer offer) {
         ChannelLink.Plan plan = planJoin(offer);
-        boolean busy = joinStep != JoinStep.IDLE && System.currentTimeMillis() - joinStartedAt < JOIN_TIMEOUT_MS;
-        if (busy || setupStep == SetupStep.AWAITING_KEY) throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
+        if (joinStep != JoinStep.IDLE || setupStep == SetupStep.AWAITING_KEY) {
+            throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
+        }
         joinWrites.clear();
+        joinRequests.clear();
+        joinChecks.clear();
         for (int i = 0; i < plan.add().size(); i++) joinWrites.put(plan.slots().get(i), plan.add().get(i));
+        joinChecks.addAll(joinWrites.keySet());
         joinStep = JoinStep.AWAITING_KEY;
-        joinStartedAt = System.currentTimeMillis();
-        sendAdmin(new ProtoWriter().varintField(1, plan.slots().get(0) + 1L).bytes(), true);
+        for (int slot : joinWrites.keySet()) {
+            joinRequests.add(sendAdmin(new ProtoWriter().varintField(1, slot + 1L).bytes(), true));
+        }
+    }
+
+    /** Ends a join the radio stopped answering. Returns true if one was running. */
+    boolean expireJoin() {
+        if (joinStep == JoinStep.IDLE) return false;
+        failJoin(Text.t("text_join_no_answer", "The radio did not answer while adding the channel."));
+        return true;
+    }
+
+    private void checkJoinSlot(int slot) {
+        if (!joinChecks.remove(slot)) return;
+        if (channels.containsKey(slot)) {
+            failJoin(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+            return;
+        }
+        if (joinChecks.isEmpty()) sendJoinWrites();
     }
 
     private String settingsWarning(ChannelLink.Offer offer) {
@@ -651,15 +691,26 @@ final class MeshtasticProtocol implements RadioProtocol {
             // No begin/commit edit pair: firmware commit turns Bluetooth off and restarts the radio.
             // set_channel on its own saves at once without a restart (AdminModule handleSetChannel).
             joinWrites.forEach((slot, channel) -> {
-                byte[] entry = new ProtoWriter().varintField(1, slot).binaryField(2, channel.settings())
+                byte[] entry = new ProtoWriter().varintField(1, slot).binaryField(2, withoutPosition(channel.settings()))
                         .varintField(3, ROLE_SECONDARY).bytes();
-                sendAdmin(new ProtoWriter().binaryField(33, entry).bytes(), false);
+                joinRequests.add(sendAdmin(new ProtoWriter().binaryField(33, entry).bytes(), false));
             });
             joinStep = JoinStep.READBACK;
-            for (int slot : joinWrites.keySet()) sendAdmin(new ProtoWriter().varintField(1, slot + 1L).bytes(), true);
+            for (int slot : joinWrites.keySet()) {
+                joinRequests.add(sendAdmin(new ProtoWriter().varintField(1, slot + 1L).bytes(), true));
+            }
         } catch (IllegalArgumentException | IllegalStateException error) {
             failJoin(Text.t("text_join_send_failed", "The channel could not be sent to the radio."));
         }
+    }
+
+    /**
+     * The offered settings without module_settings (field 7), so position_precision is 0 and the
+     * radio shares no position on a channel it joined from a code, as the Meshtastic app does.
+     */
+    static byte[] withoutPosition(byte[] settings) {
+        byte[] stripped = MeshtasticSetup.withoutFields(settings, Set.of(7));
+        return stripped == null ? settings : stripped;
     }
 
     private void confirmJoin(int slot) {
@@ -671,12 +722,17 @@ final class MeshtasticProtocol implements RadioProtocol {
             return;
         }
         if (events != null) events.notice(Text.t("text_join_added", "Channel %1$s added to your radio.", expected.name()));
-        if (joinWrites.isEmpty()) joinStep = JoinStep.IDLE;
+        if (joinWrites.isEmpty()) {
+            joinStep = JoinStep.IDLE;
+            joinRequests.clear();
+        }
     }
 
     private void failJoin(String reason) {
         joinStep = JoinStep.IDLE;
         joinWrites.clear();
+        joinRequests.clear();
+        joinChecks.clear();
         if (events != null) events.notice(reason);
     }
 
@@ -713,7 +769,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
 
-    private void sendAdmin(byte[] admin, boolean wantResponse) {
+    private long sendAdmin(byte[] admin, boolean wantResponse) {
         ProtoWriter message = new ProtoWriter().raw(admin);
         if (sessionKey.length > 0) message.binaryField(101, sessionKey);
         ProtoWriter data = new ProtoWriter().varintField(1, ADMIN).binaryField(2, message.bytes());
@@ -727,6 +783,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         link.write(new ProtoWriter().binaryField(1, packet.bytes()).bytes());
         if (adminRequests.size() >= 32) adminRequests.remove(adminRequests.iterator().next());
         adminRequests.add(id);
+        return id;
     }
 
     private void failSetup(String reason) {

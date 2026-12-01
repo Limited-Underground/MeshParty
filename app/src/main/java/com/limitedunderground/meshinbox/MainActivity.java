@@ -987,6 +987,8 @@ public final class MainActivity extends Activity {
     /** A channel link this activity was opened with (a scanned code or a shared link), or null. */
     private static String linkFrom(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return null;
+        // Reopening from Recents delivers the old link again; it was handled then.
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
         String link = intent.getData().toString();
         return ChannelLink.looksLikeChannelLink(link) ? link : null;
     }

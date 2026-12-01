@@ -5,7 +5,7 @@ Changes to the MeshParty Android app, newest first. Each version that reaches Go
 ## 0.2.5 (version code 15), in progress
 
 - Channel QR codes, on Meshtastic and MeshCore. **Share a channel** on a connected radio's card shows a QR code for one of its named channels, with **Share link** to send the link. **Join a channel** scans a code with the camera or takes a pasted link; MeshParty shows what it will add and adds it to a free channel slot after you confirm, then reads it back from the radio. Nothing else on the radio changes. Links from the phone's camera app or another app (`meshcore://channel/add…`, `https://meshtastic.org/e/…`) open the same window.
-- Meshtastic links carry the radio's LoRa settings, as Meshtastic's own codes do, and ask other Meshtastic apps to add the channel rather than replace theirs. If the sender's settings differ from your radio's, MeshParty says so before adding.
+- Meshtastic links use the Meshtastic app's own "add" format (`?add=true`, no LoRa settings), so scanning one never replaces channels or retunes a radio. A channel joined from a code shares no position, as in the Meshtastic app. If a code does carry LoRa settings that differ from your radio's, MeshParty says so before adding.
 - The camera is used only while the scan screen is open, and images stay on the phone. QR codes are drawn and read with the open-source ZXing library (core 3.5.3, zxing-android-embedded 4.3.0), with no Google Play services.
 - The in-app privacy policy is written in the first person and has a new section on channel codes and the camera.
 

@@ -532,6 +532,9 @@ public final class MeshService extends Service {
         return null;
     }
 
+    /** How long a Meshtastic channel join may wait for the radio's answers. */
+    private static final long JOIN_CONFIRM_TIMEOUT_MS = 20_000;
+
     /** The network a channel link belongs to. */
     public static Network network(ChannelLink.Offer offer) {
         return offer.network() == ChannelLink.Network.MESHTASTIC ? Network.MESHTASTIC : Network.MESHCORE;
@@ -561,14 +564,24 @@ public final class MeshService extends Service {
     /** Adds the link's channel to the radio. Returns a problem, or null once started; the result shows as the radio's notice. */
     public String joinChannel(ChannelLink.Offer offer) {
         Session session = sessions.get(network(offer));
+        // Set before the radio is asked, so a failure the protocol reports at once is not overwritten.
+        String previous = session.notice;
+        session.notice = Text.t("text_join_sending", "Adding the channel to your radio…");
         try {
             planChannelJoin(offer);
-            if (session.protocol instanceof MeshtasticProtocol meshtastic) meshtastic.joinChannels(offer);
-            else if (session.protocol instanceof MeshCoreProtocol meshcore) meshcore.joinChannels(offer);
+            if (session.protocol instanceof MeshtasticProtocol meshtastic) {
+                meshtastic.joinChannels(offer);
+                // MeshCore commands time out by themselves; a Meshtastic join needs its own limit.
+                main.postDelayed(() -> {
+                    if (session.protocol == meshtastic) meshtastic.expireJoin();
+                }, JOIN_CONFIRM_TIMEOUT_MS);
+            } else if (session.protocol instanceof MeshCoreProtocol meshcore) {
+                meshcore.joinChannels(offer);
+            }
         } catch (IllegalArgumentException | IllegalStateException error) {
+            session.notice = previous;
             return error.getMessage() == null ? Text.t("text_join_send_failed", "The channel could not be sent to the radio.") : error.getMessage();
         }
-        session.notice = Text.t("text_join_sending", "Adding the channel to your radio…");
         publish();
         return null;
     }

@@ -463,4 +463,5 @@
     <string name="text_join_no_answer">The radio did not answer while adding the channel.</string>
     <string name="text_mc_op_join">add channel</string>
     <string name="text_join_sending">Adding the channel to your radio…</string>
+    <string name="text_join_slot_changed">The channels on your radio changed. Try again.</string>
 </resources>
