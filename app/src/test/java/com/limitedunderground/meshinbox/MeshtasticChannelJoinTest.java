@@ -83,19 +83,16 @@ public class MeshtasticChannelJoinTest {
         // The radio answers with the empty slot and a session key.
         receive(adminReply(radio.writes.get(0), new ProtoWriter()
                 .binaryField(2, channel(2, null, 0)).binaryField(101, SESSION).bytes()));
-        assertEquals(5, radio.writes.size());
-        Proto begin = admin(radio.writes.get(1));
-        assertEquals(1, begin.number(64));
-        assertArrayEquals("session key carried", SESSION, begin.binary(101));
-        Proto set = admin(radio.writes.get(2));
+        assertEquals("no begin/commit pair, which would restart the radio", 3, radio.writes.size());
+        Proto set = admin(radio.writes.get(1));
+        assertArrayEquals("session key carried", SESSION, set.binary(101));
         Proto written = set.message(33);
         assertEquals(2, written.number(1));
         assertEquals("secondary", 2, written.number(3));
         assertArrayEquals(ChannelLinkTest.settings("Hike", HIKE_KEY), written.binary(2));
-        assertEquals(1, admin(radio.writes.get(3)).number(65));
-        assertEquals("reads slot 2 back", 3, admin(radio.writes.get(4)).number(1));
+        assertEquals("reads slot 2 back", 3, admin(radio.writes.get(2)).number(1));
 
-        receive(adminReply(radio.writes.get(4), new ProtoWriter()
+        receive(adminReply(radio.writes.get(2), new ProtoWriter()
                 .binaryField(2, channel(2, ChannelLinkTest.settings("Hike", HIKE_KEY), 2)).bytes()));
         assertEquals("Channel Hike added to your radio.", radio.notice);
         assertTrue(radio.destinations.stream().anyMatch(d -> d.label().equals("Hike") && d.id().equals("channel:2")));

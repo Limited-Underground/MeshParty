@@ -648,13 +648,13 @@ final class MeshtasticProtocol implements RadioProtocol {
 
     private void sendJoinWrites() {
         try {
-            sendAdmin(new ProtoWriter().varintField(64, 1).bytes(), false);
+            // No begin/commit edit pair: firmware commit turns Bluetooth off and restarts the radio.
+            // set_channel on its own saves at once without a restart (AdminModule handleSetChannel).
             joinWrites.forEach((slot, channel) -> {
                 byte[] entry = new ProtoWriter().varintField(1, slot).binaryField(2, channel.settings())
                         .varintField(3, ROLE_SECONDARY).bytes();
                 sendAdmin(new ProtoWriter().binaryField(33, entry).bytes(), false);
             });
-            sendAdmin(new ProtoWriter().varintField(65, 1).bytes(), false);
             joinStep = JoinStep.READBACK;
             for (int slot : joinWrites.keySet()) sendAdmin(new ProtoWriter().varintField(1, slot + 1L).bytes(), true);
         } catch (IllegalArgumentException | IllegalStateException error) {
