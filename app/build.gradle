@@ -25,8 +25,8 @@ android {
         applicationId 'com.limitedunderground.meshparty'
         minSdk 31
         targetSdk 36
-        versionCode 14
-        versionName '0.2.4'
+        versionCode 15
+        versionName '0.2.5'
         buildConfigField 'String', 'ABUSE_REPORT_URL', groovy.json.JsonOutput.toJson(loopbackReports ? '' : reportUrl)
     }
 
@@ -68,6 +68,12 @@ android {
 }
 
 dependencies {
+    // 0.2.5 channel QR: open-source ZXing to show and scan codes, no Google Play services,
+    // so it works on any Android phone off-grid (same choice as MeshTrail, D-170).
+    // The scanner's AndroidX extras are left out; the app uses no AndroidX.
+    implementation 'com.google.zxing:core:3.5.3'
+    implementation('com.journeyapps:zxing-android-embedded:4.3.0') { transitive = false }
+
     // Host check that translated text fits a 360 dp screen (LanguageLayoutTest).
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'

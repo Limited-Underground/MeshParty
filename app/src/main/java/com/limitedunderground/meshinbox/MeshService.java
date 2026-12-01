@@ -532,6 +532,47 @@ public final class MeshService extends Service {
         return null;
     }
 
+    /** The network a channel link belongs to. */
+    public static Network network(ChannelLink.Offer offer) {
+        return offer.network() == ChannelLink.Network.MESHTASTIC ? Network.MESHTASTIC : Network.MESHCORE;
+    }
+
+    /** The connected radio's named channels as share links (0.2.5); empty when it is not ready. */
+    public List<ChannelLink.Share> channelShares(Network network) {
+        Session session = sessions.get(network);
+        if (!session.ready) return List.of();
+        if (session.protocol instanceof MeshtasticProtocol meshtastic) return meshtastic.channelShares();
+        if (session.protocol instanceof MeshCoreProtocol meshcore) return meshcore.channelShares();
+        return List.of();
+    }
+
+    /** What joining the link would do. Throws IllegalArgumentException or IllegalStateException with a message. */
+    public ChannelLink.Plan planChannelJoin(ChannelLink.Offer offer) {
+        Network network = network(offer);
+        Session session = sessions.get(network);
+        if (!session.ready) throw new IllegalStateException(network == Network.MESHTASTIC
+                ? Text.t("text_connect_meshtastic_first", "Connect the Meshtastic radio first.")
+                : Text.t("text_connect_meshcore_first", "Connect the MeshCore radio first."));
+        if (session.protocol instanceof MeshtasticProtocol meshtastic) return meshtastic.planJoin(offer);
+        if (session.protocol instanceof MeshCoreProtocol meshcore) return meshcore.planJoin(offer);
+        throw new IllegalStateException(Text.t("text_join_send_failed", "The channel could not be sent to the radio."));
+    }
+
+    /** Adds the link's channel to the radio. Returns a problem, or null once started; the result shows as the radio's notice. */
+    public String joinChannel(ChannelLink.Offer offer) {
+        Session session = sessions.get(network(offer));
+        try {
+            planChannelJoin(offer);
+            if (session.protocol instanceof MeshtasticProtocol meshtastic) meshtastic.joinChannels(offer);
+            else if (session.protocol instanceof MeshCoreProtocol meshcore) meshcore.joinChannels(offer);
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            return error.getMessage() == null ? Text.t("text_join_send_failed", "The channel could not be sent to the radio.") : error.getMessage();
+        }
+        session.notice = Text.t("text_join_sending", "Adding the channel to your radio…");
+        publish();
+        return null;
+    }
+
     private void publish() {
         for (Runnable listener : List.copyOf(listeners)) listener.run();
     }

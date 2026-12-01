@@ -39,7 +39,7 @@
     <header>
       <p class="publisher">Limited Underground</p>
       <h1>MeshParty Privacy Policy</h1>
-      <p class="date">Effective November 19, 2026 · Updated November 30, 2026</p>
+      <p class="date">Effective November 19, 2026 · Updated December 1, 2026</p>
     </header>
 
     <p>MeshParty is an Android app from Limited Underground for messaging with your own MeshCore and Meshtastic companion radios. Radio messaging works without a MeshParty account or an internet connection. In-app abuse reports and direct feedback use the internet to reach Limited Underground. The app contains no advertising or analytics, and it does not send automatic crash reports to Limited Underground.</p>
@@ -47,6 +47,10 @@
     <h2>Bluetooth and radio information</h2>
     <p>MeshParty uses Android’s Nearby devices permission to find, identify, and connect to radios over Bluetooth Low Energy. It uses Bluetooth device names and addresses to show available devices and identify your selected radios. MeshParty reads the connected radio’s contact and channel information, such as names and addressing identifiers, to display destinations and route messages. It does not request location permission or use Bluetooth to derive your physical location.</p>
     <p>MeshParty can maintain the Bluetooth connections while you use another app or lock your screen. You can disconnect each radio from the Radios screen, or use the connection notification to disconnect both when that notification is available.</p>
+
+    <h2>Channel codes and camera</h2>
+    <p>MeshParty can show a QR code and link for a channel on your connected radio when you choose <strong>Share a channel</strong>. The code holds the channel name and its key, and for Meshtastic your radio’s LoRa settings, so anyone who scans it or receives the link can read and send messages on that channel. MeshParty shows or shares a code only when you ask, and you choose who receives it.</p>
+    <p>To scan a channel code, MeshParty uses Android’s Camera permission only while its scan screen is open. The camera image is read on your phone to find the code; MeshParty does not save, upload, or share camera images. When you confirm a channel to join, MeshParty sends its name and key over Bluetooth to your radio. You can also paste a channel link instead of using the camera.</p>
 
     <h2>Messages and local storage</h2>
     <p>MeshParty displays messages received from your connected radios. Android’s app-private storage holds up to 300 recent messages across both networks. Records include the message text, sending or receiving network, sender name or identifier, timestamp, direction, associated radio address, and destination details when available. Android also stores your app preferences locally.</p>

@@ -1,0 +1,78 @@
+package com.limitedunderground.meshinbox;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Insets;
+import android.os.Bundle;
+import android.view.WindowInsets;
+import android.widget.Toast;
+
+import com.google.zxing.BarcodeFormat;
+import com.journeyapps.barcodescanner.DecoratedBarcodeView;
+import com.journeyapps.barcodescanner.DefaultDecoderFactory;
+
+import java.util.List;
+
+/**
+ * Scans one channel QR code with the camera and returns its text (0.2.5). The camera runs only
+ * while this screen is open, and images stay on the phone. ZXing's own capture screen needs
+ * AndroidX, which MeshParty does not use, so this screen asks for the camera itself.
+ */
+public final class ChannelScanActivity extends Activity {
+    static final String EXTRA_LINK = "link";
+    private static final int CAMERA_PERMISSION = 1;
+
+    private DecoratedBarcodeView scanner;
+    private boolean done;
+
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(AppLanguage.wrap(base));
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        scanner = new DecoratedBarcodeView(this);
+        scanner.getBarcodeView().setDecoderFactory(new DefaultDecoderFactory(List.of(BarcodeFormat.QR_CODE)));
+        scanner.setStatusText(getString(R.string.channel_scan_prompt));
+        scanner.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            scanner.getStatusView().setPadding(safe.left, 0, safe.right, safe.bottom + 48);
+            return insets;
+        });
+        setContentView(scanner);
+        scanner.decodeSingle(result -> {
+            if (done || result == null || result.getText() == null) return;
+            done = true;
+            setResult(RESULT_OK, new Intent().putExtra(EXTRA_LINK, result.getText()));
+            finish();
+        });
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanner.resume();
+    }
+
+    @Override protected void onPause() {
+        scanner.pause();
+        super.onPause();
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(request, permissions, grants);
+        if (request != CAMERA_PERMISSION) return;
+        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
+            scanner.resume();
+        } else {
+            Toast.makeText(this, R.string.channel_scan_no_camera, Toast.LENGTH_LONG).show();
+            setResult(RESULT_CANCELED);
+            finish();
+        }
+    }
+}

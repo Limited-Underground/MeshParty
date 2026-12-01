@@ -108,6 +108,16 @@ public class LanguageLayoutTest {
     }
 
     @Test
+    public void channelWindowsFit() {
+        // 0.2.5 channel QR: the Join window and a channel's code.
+        activity.showChannelJoin();
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "join a channel");
+        activity.showChannelCode(new ChannelLink.Share("Hike Club",
+                ChannelLink.meshCore("Hike Club", ChannelLink.parseHex("00112233445566778899aabbccddeeff"))));
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "channel code");
+    }
+
+    @Test
     public void languageChoiceShowsEachLanguageOnOneLine() {
         int width = dialogWidth();
         for (AppLanguage language : AppLanguage.values()) {

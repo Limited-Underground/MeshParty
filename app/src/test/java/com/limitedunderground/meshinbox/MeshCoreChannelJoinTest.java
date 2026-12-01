@@ -1,0 +1,147 @@
+package com.limitedunderground.meshinbox;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/** MeshCore channel share and join (0.2.5) against simulated Companion Protocol frames. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
+public class MeshCoreChannelJoinTest {
+    private static final byte[] PUBLIC = ChannelLink.parseHex("8b3387e9c5cdea6ac9e5edbaa115cd72");
+    private static final byte[] OPS = ChannelLink.parseHex("00112233445566778899aabbccddeeff");
+    private static final byte[] HIKE = ChannelLink.parseHex("ffeeddccbbaa99887766554433221100");
+
+    private MeshCoreProtocol protocol;
+    private Radio radio;
+
+    @Before
+    public void connect() {
+        protocol = new MeshCoreProtocol();
+        radio = new Radio();
+        protocol.open(radio, radio);
+        expect(1); // APP_START
+        byte[] self = new byte[90];
+        self[0] = 5;
+        System.arraycopy("Me".getBytes(StandardCharsets.UTF_8), 0, self, 58, 2);
+        protocol.onBytes(self);
+        expect(22); // DEVICE_QUERY
+        byte[] device = new byte[82];
+        device[0] = 13;
+        device[1] = 3;
+        device[3] = 4; // four channel slots
+        protocol.onBytes(device);
+        expect(4); // GET_CONTACTS
+        protocol.onBytes(new byte[]{2, 0, 0, 0, 0});
+        protocol.onBytes(new byte[]{4, 0, 0, 0, 0});
+        expectChannelQuery(0);
+        protocol.onBytes(channelInfo(0, "Public", PUBLIC));
+        expectChannelQuery(1);
+        protocol.onBytes(channelInfo(1, "Ops", OPS));
+        expectChannelQuery(2);
+        protocol.onBytes(channelInfo(2, "", new byte[16]));
+        expectChannelQuery(3);
+        protocol.onBytes(new byte[]{1, 2}); // slot 3 not found
+        assertTrue(radio.ready);
+        expect(20); // battery
+        protocol.onBytes(new byte[]{12, 0x10, 0x0e});
+        expect(10); // message drain
+        protocol.onBytes(new byte[]{10});
+        radio.writes.clear();
+    }
+
+    @Test
+    public void sharesEachNamedChannel() {
+        List<ChannelLink.Share> shares = protocol.channelShares();
+        assertEquals(2, shares.size());
+        assertEquals("meshcore://channel/add?name=Public&secret=8b3387e9c5cdea6ac9e5edbaa115cd72", shares.get(0).link());
+        assertEquals("Ops", shares.get(1).label());
+    }
+
+    @Test
+    public void addsTheChannelToTheFreeSlotAndReadsItBack() {
+        assertEquals("This channel is already on your radio.", assertThrows(IllegalArgumentException.class,
+                () -> protocol.planJoin(ChannelLink.parse(ChannelLink.meshCore("Renamed", OPS)))).getMessage());
+        ChannelLink.Offer hike = ChannelLink.parse(ChannelLink.meshCore("Hike", HIKE));
+        assertEquals(List.of(2), protocol.planJoin(hike).slots());
+
+        protocol.joinChannels(hike);
+        byte[] set = radio.writes.get(0);
+        assertEquals(50, set.length);
+        assertEquals(32, set[0]);
+        assertEquals(2, set[1]);
+        assertEquals("Hike", new String(set, 2, 4, StandardCharsets.UTF_8));
+        assertEquals("name is zero padded", 0, set[6]);
+        byte[] secret = new byte[16];
+        System.arraycopy(set, 34, secret, 0, 16);
+        assertArrayEquals(HIKE, secret);
+        assertThrows("busy while adding", IllegalStateException.class,
+                () -> protocol.send(new RadioProtocol.Destination("channel:1", "Ops", true), "Hi"));
+
+        protocol.onBytes(new byte[]{0}); // OK
+        assertArrayEquals(new byte[]{31, 2}, radio.writes.get(1));
+        protocol.onBytes(channelInfo(2, "Hike", HIKE));
+        assertEquals("Channel Hike added to your radio.", radio.notice);
+        assertTrue(radio.destinations.stream().anyMatch(d -> d.id().equals("channel:2") && d.label().equals("Hike")));
+        assertEquals("Your radio has no free channel slot. Remove a channel in the MeshCore app first.",
+                assertThrows(IllegalArgumentException.class,
+                        () -> protocol.planJoin(ChannelLink.parse(ChannelLink.meshCore("More", PUBLIC.clone()).replace("8b", "7b")))).getMessage());
+    }
+
+    @Test
+    public void reportsARefusalAndCarriesOn() {
+        protocol.joinChannels(ChannelLink.parse(ChannelLink.meshCore("Hike", HIKE)));
+        protocol.onBytes(new byte[]{1, 6}); // ERR_CODE_ILLEGAL_ARG
+        assertEquals("The radio refused the channel (error 6).", radio.notice);
+        assertEquals("no read-back after a refusal", 1, radio.writes.size());
+        long id = protocol.send(new RadioProtocol.Destination("channel:1", "Ops", true), "Hi");
+        assertTrue(id > 0);
+        assertEquals(3, radio.writes.get(1)[0]);
+    }
+
+    private void expect(int command) {
+        byte[] last = radio.writes.get(radio.writes.size() - 1);
+        assertEquals(command, last[0]);
+    }
+
+    private void expectChannelQuery(int slot) {
+        byte[] last = radio.writes.get(radio.writes.size() - 1);
+        assertArrayEquals(new byte[]{31, (byte) slot}, last);
+    }
+
+    private static byte[] channelInfo(int slot, String name, byte[] secret) {
+        byte[] frame = new byte[50];
+        frame[0] = 18;
+        frame[1] = (byte) slot;
+        byte[] bytes = name.getBytes(StandardCharsets.UTF_8);
+        System.arraycopy(bytes, 0, frame, 2, bytes.length);
+        System.arraycopy(secret, 0, frame, 34, 16);
+        return frame;
+    }
+
+    private static final class Radio implements RadioProtocol.Link, RadioProtocol.Events {
+        final List<byte[]> writes = new ArrayList<>();
+        List<RadioProtocol.Destination> destinations = List.of();
+        boolean ready;
+        String notice;
+
+        @Override public void write(byte[] frame) { writes.add(frame); }
+        @Override public void read() { }
+        @Override public void ready() { ready = true; }
+        @Override public void destinations(List<RadioProtocol.Destination> list) { destinations = list; }
+        @Override public void message(RadioProtocol.Destination replyTo, String senderId, String author, String body, long time) { }
+        @Override public void notice(String information) { notice = information; }
+        @Override public void failed(String information) { throw new AssertionError(information); }
+    }
+}
