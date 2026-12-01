@@ -24,7 +24,24 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 0.2.5: channel links from a scanned code or another app open the Join window. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="meshcore" android:host="channel" android:path="/add" />
+            </intent-filter>
+            <!-- meshtastic.org is not MeshParty's domain, so these links are offered, not verified. -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="meshtastic.org" android:pathPrefix="/e/" />
+            </intent-filter>
         </activity>
+        <activity android:name=".ChannelScanActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <!-- ZXing's own capture screen needs AndroidX; MeshParty uses its own scan screen instead. -->
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" tools:node="remove" />
         <service android:name=".MeshService" android:exported="false" android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>

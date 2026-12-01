@@ -14,6 +14,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /** MeshCore Companion Protocol text messaging and first-time setup over the Nordic UART BLE service. */
@@ -30,6 +31,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final byte SYNC_NEXT_MESSAGE = 10;
     private static final byte DEVICE_QUERY = 22;
     private static final byte GET_CHANNEL = 31;
+    private static final byte SET_CHANNEL = 32;
     private static final byte GET_BATTERY_AND_STORAGE = 20;
     private static final byte PROTOCOL_VERSION = 3;
 
@@ -71,7 +73,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final long MAX_ACK_WAIT_MS = 120_000;
 
     private enum Operation { START, DEVICE, CONTACTS, CHANNEL, DRAIN, BATTERY, SEND_DIRECT, SEND_CHANNEL,
-        SETUP_RADIO, SETUP_NAME, SETUP_ADVERT, SETUP_READ }
+        SETUP_RADIO, SETUP_NAME, SETUP_ADVERT, SETUP_READ, JOIN_SET, JOIN_READ }
 
     private record SetupStep(Operation operation, byte[] frame) {}
 
@@ -83,6 +85,11 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private final Runnable deadline = this::commandTimedOut;
     private final Runnable poll = this::pollMessages;
     private final Map<Integer, Destination> channels = new LinkedHashMap<>();
+    /** Each named channel's 16-byte secret, by slot (0.2.5 channel QR). */
+    private final Map<Integer, byte[]> channelSecrets = new HashMap<>();
+    /** Slots with no name and an all-zero secret, which a joined channel may take. */
+    private final TreeSet<Integer> freeSlots = new TreeSet<>();
+    private String joining;
     private final Map<String, Contact> contacts = new LinkedHashMap<>();
     private final Map<String, Node> nodes = new LinkedHashMap<>();
     private final Map<Integer, AckWait> expectedAcks = new HashMap<>();
@@ -148,6 +155,9 @@ public final class MeshCoreProtocol implements RadioProtocol {
         channelCount = 0;
         maxChannelTextBytes = MAX_TEXT_BYTES - ADVERT_NAME_BYTES - 2;
         channels.clear();
+        channelSecrets.clear();
+        freeSlots.clear();
+        joining = null;
         contacts.clear();
         nodes.clear();
         expectedAcks.clear();
@@ -286,11 +296,8 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 }
             }
             case CHANNEL -> {
-                if (code != CHANNEL_INFO || frame.length < 50 || unsigned(frame[1]) != nextChannel) return;
-                String name = readString(frame, 2, ADVERT_NAME_BYTES);
-                if (!name.trim().isEmpty()) {
-                    channels.put(nextChannel, new Destination("channel:" + nextChannel, name, true));
-                }
+                if (code != CHANNEL_INFO || frame.length < CHANNEL_INFO_BYTES || unsigned(frame[1]) != nextChannel) return;
+                readChannel(frame);
                 finishCommand();
                 nextChannel++;
                 queryNextChannel();
@@ -337,6 +344,26 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 if (events != null) events.setupChanged();
                 runWork();
             }
+            case JOIN_SET -> {
+                if (code != OK) return;
+                finishCommand();
+                runWork();
+            }
+            case JOIN_READ -> {
+                if (code != CHANNEL_INFO || frame.length < CHANNEL_INFO_BYTES) return;
+                int slot = readChannel(frame);
+                finishCommand();
+                String name = joining;
+                joining = null;
+                publishDestinations();
+                Destination added = channels.get(slot);
+                if (events != null) {
+                    events.notice(added != null && added.label().equals(name)
+                            ? Text.t("text_join_added", "Channel %1$s added to your radio.", name)
+                            : Text.t("text_join_not_kept", "The radio did not keep the channel %1$s.", name));
+                }
+                runWork();
+            }
             case SETUP_ADVERT -> {
                 if (code != OK) return;
                 finishCommand();
@@ -356,6 +383,97 @@ public final class MeshCoreProtocol implements RadioProtocol {
         }
         radioSetup = MeshCoreSetup.parseSelfInfo(frame, repeat);
     }
+
+    /** RESP_CODE_CHANNEL_INFO: code, slot, name (32 bytes), secret (16 bytes). */
+    private static final int CHANNEL_INFO_BYTES = 2 + ADVERT_NAME_BYTES + ChannelLink.MESHCORE_SECRET_BYTES;
+
+    /** Records one slot from a channel info reply and returns the slot. */
+    private int readChannel(byte[] frame) {
+        int slot = unsigned(frame[1]);
+        String name = readString(frame, 2, ADVERT_NAME_BYTES);
+        byte[] secret = java.util.Arrays.copyOfRange(frame, 2 + ADVERT_NAME_BYTES, CHANNEL_INFO_BYTES);
+        channels.remove(slot);
+        channelSecrets.remove(slot);
+        freeSlots.remove(slot);
+        if (!name.trim().isEmpty()) {
+            channels.put(slot, new Destination("channel:" + slot, name, true));
+            channelSecrets.put(slot, secret);
+        } else if (ChannelLink.allZero(secret)) {
+            freeSlots.add(slot);
+        }
+        return slot;
+    }
+
+    /** Every named channel on the radio as a share link (0.2.5). */
+    List<ChannelLink.Share> channelShares() {
+        List<ChannelLink.Share> shares = new ArrayList<>();
+        if (!ready) return shares;
+        channels.forEach((slot, channel) -> {
+            byte[] secret = channelSecrets.get(slot);
+            if (secret != null && !ChannelLink.allZero(secret)) {
+                shares.add(new ChannelLink.Share(channel.label(), ChannelLink.meshCore(channel.label(), secret)));
+            }
+        });
+        return shares;
+    }
+
+    /**
+     * What joining a link would do, without changing anything: the channel and the first free
+     * slot it would take. Throws IllegalArgumentException or IllegalStateException with a message.
+     */
+    ChannelLink.Plan planJoin(ChannelLink.Offer offer) {
+        if (!ready || link == null) throw new IllegalStateException(Text.t("text_mc_connecting", "The MeshCore radio is still connecting."));
+        if (offer.network() != ChannelLink.Network.MESHCORE) {
+            throw new IllegalArgumentException(Text.t("text_join_wrong_network", "This code is for a %1$s channel. Connect a %1$s radio to join it.", "Meshtastic"));
+        }
+        ChannelLink.Channel offered = offer.channels().get(0);
+        for (Map.Entry<Integer, byte[]> entry : channelSecrets.entrySet()) {
+            if (java.util.Arrays.equals(entry.getValue(), offered.key())) {
+                throw new IllegalArgumentException(Text.t("text_join_already", "This channel is already on your radio."));
+            }
+        }
+        if (freeSlots.isEmpty()) {
+            throw new IllegalArgumentException(Text.t("text_join_no_slot", "Your radio has no free channel slot. Remove a channel in the %1$s app first.", "MeshCore"));
+        }
+        return new ChannelLink.Plan(List.of(offered), List.of(freeSlots.first()), null);
+    }
+
+    /** Writes the channel to the first free slot (CMD_SET_CHANNEL), then reads that slot back. */
+    void joinChannels(ChannelLink.Offer offer) {
+        ChannelLink.Plan plan = planJoin(offer);
+        if (joining != null || !setupSteps.isEmpty() || isSetup(operation) || queuedSend != null) {
+            throw new IllegalStateException(Text.t("text_mc_busy", "MeshCore is still processing a message. Try again shortly."));
+        }
+        ChannelLink.Channel channel = plan.add().get(0);
+        int slot = plan.slots().get(0);
+        setupSteps.add(new SetupStep(Operation.JOIN_SET, setChannel(slot, channel.name(), channel.key())));
+        setupSteps.add(new SetupStep(Operation.JOIN_READ, new byte[] { GET_CHANNEL, (byte) slot }));
+        joining = channel.name();
+        runWork();
+    }
+
+    /** CMD_SET_CHANNEL: command, slot, name (32 bytes, zero padded), secret (16 bytes). */
+    static byte[] setChannel(int slot, String name, byte[] secret) {
+        byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
+        if (!ChannelLink.validMeshCoreName(name) || secret.length != ChannelLink.MESHCORE_SECRET_BYTES) {
+            throw new IllegalArgumentException(Text.t("text_channel_name_invalid", "The channel name in this code is empty or too long."));
+        }
+        byte[] frame = new byte[CHANNEL_INFO_BYTES];
+        frame[0] = SET_CHANNEL;
+        frame[1] = (byte) slot;
+        System.arraycopy(nameBytes, 0, frame, 2, nameBytes.length);
+        System.arraycopy(secret, 0, frame, 2 + ADVERT_NAME_BYTES, secret.length);
+        return frame;
+    }
+
+    private void endJoin(String reason) {
+        setupSteps.removeIf(step -> step.operation() == Operation.JOIN_SET || step.operation() == Operation.JOIN_READ);
+        joining = null;
+        finishCommand();
+        if (events != null) events.notice(reason);
+        runWork();
+    }
+
 
     private void queryNextChannel() {
         if (nextChannel < channelCount) {
@@ -605,6 +723,8 @@ public final class MeshCoreProtocol implements RadioProtocol {
                     : Text.t("text_mc_radio_refused", "The radio refused these radio settings (error 6)."));
         } else if (isSetup(operation)) {
             setupFailed(Text.t("text_setup_command_refused", "The radio refused the %1$s command (error %2$d).", operationLabel(), error));
+        } else if (operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
+            endJoin(Text.t("text_join_refused", "The radio refused the channel (error %1$d).", error));
         } else if (operation == Operation.CHANNEL && error == NOT_FOUND) {
             finishCommand();
             nextChannel++;
@@ -649,6 +769,10 @@ public final class MeshCoreProtocol implements RadioProtocol {
             setupFailed(Text.t("text_setup_no_answer", "The radio did not answer the %1$s command.", operationLabel()));
             return;
         }
+        if (operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
+            endJoin(Text.t("text_join_no_answer", "The radio did not answer while adding the channel."));
+            return;
+        }
         if (operation == Operation.BATTERY) {
             batteryUnsupported = true;
             finishCommand();
@@ -670,6 +794,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
             case SETUP_NAME -> Text.t("text_mc_op_name", "name");
             case SETUP_ADVERT -> Text.t("text_mc_op_advert", "advert");
             case SETUP_READ -> Text.t("text_mc_op_read", "settings read-back");
+            case JOIN_SET, JOIN_READ -> Text.t("text_mc_op_join", "add channel");
         };
     }
 

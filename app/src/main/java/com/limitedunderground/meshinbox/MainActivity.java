@@ -14,6 +14,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -46,6 +47,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.zxing.WriterException;
 import com.limitedunderground.meshinbox.MeshService.BlockedSender;
 import com.limitedunderground.meshinbox.MeshService.BlockedSenderName;
 import com.limitedunderground.meshinbox.MeshService.Message;
@@ -68,6 +70,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public final class MainActivity extends Activity {
     private enum Screen { MESSAGES, RADIOS, SETTINGS }
@@ -116,6 +119,7 @@ public final class MainActivity extends Activity {
     private static final int ENABLE_BLUETOOTH = 2;
     private static final int NOTIFICATION_PERMISSION = 3;
     private static final int EXPORT_DIAGNOSTICS = 4;
+    private static final int SCAN_CHANNEL = 5;
     private static final String WHATS_NEW_SEEN = "whats_new_seen";
     private static final String NOTIFICATIONS_ASKED = "notifications_asked";
     private static final String ABOUT_MESHTASTIC = "https://meshtastic.org/downloads/#apps";
@@ -149,6 +153,9 @@ public final class MainActivity extends Activity {
     private AlertDialog feedbackDialog;
     private AlertDialog setupDialog;
     private AlertDialog startupDialog;
+    /** A channel link that was scanned or opened from another app, waiting for its radio (0.2.5). */
+    private String pendingLink;
+    private boolean pendingLinkAnnounced;
     private final EnumSet<Network> allNodes = EnumSet.noneOf(Network.class);
     private Screen screen = Screen.MESSAGES;
     private String filter;
@@ -181,10 +188,12 @@ public final class MainActivity extends Activity {
         setTheme(dark ? R.style.AppThemeDark : R.style.AppTheme);
         super.onCreate(state);
         filter = preferences.getString("inbox", "All");
+        if (state == null) pendingLink = linkFrom(getIntent());
         if (state != null) {
             screen = Screen.valueOf(state.getString("screen", Screen.MESSAGES.name()));
             filter = state.getString("filter", filter);
             draft = state.getString("draft", "");
+            pendingLink = state.getString("pendingLink");
             String choosing = state.getString("pendingPicker");
             if (choosing != null) pendingPicker = Network.valueOf(choosing);
             for (Network network : Network.values()) {
@@ -251,6 +260,7 @@ public final class MainActivity extends Activity {
             startupDialog.setOnDismissListener(closed -> {
                 startupDialog = null;
                 if (ChatModeration.rulesAccepted(preferences)) showStartupWindows();
+                handlePendingLink();
             });
             startupDialog.show();
             return;
@@ -283,7 +293,10 @@ public final class MainActivity extends Activity {
                 .setMessage(text)
                 .setPositiveButton(android.R.string.ok, null)
                 .create();
-        startupDialog.setOnDismissListener(closed -> startupDialog = null);
+        startupDialog.setOnDismissListener(closed -> {
+            startupDialog = null;
+            handlePendingLink();
+        });
         startupDialog.show();
     }
 
@@ -332,6 +345,7 @@ public final class MainActivity extends Activity {
         state.putString("filter", filter);
         state.putString("draft", draft);
         if (pendingPicker != null) state.putString("pendingPicker", pendingPicker.name());
+        if (pendingLink != null) state.putString("pendingLink", pendingLink);
         for (Network network : targets.keySet()) {
             Target target = targets.get(network);
             String prefix = network.name();
@@ -689,6 +703,16 @@ public final class MainActivity extends Activity {
                 configure.setOnClickListener(view -> showMeshCoreSetup());
                 card.addView(configure, withTop(4));
             }
+            if (state.ready() && service != null) {
+                LinearLayout channelRow = horizontal();
+                Button share = button(getString(R.string.channel_share), tint, ink);
+                share.setOnClickListener(view -> showChannelShare(network));
+                Button join = button(getString(R.string.channel_join), tint, ink);
+                join.setOnClickListener(view -> showChannelJoin());
+                addEqual(channelRow, share, 0);
+                addEqual(channelRow, join, 6);
+                card.addView(channelRow, withTop(4));
+            }
             if (state.ready() && state.health() != null) addHealth(card, state.health());
             if (state.ready()) addNodes(card, network, state.nodes());
             radioCards.addView(card, withTop(10));
@@ -850,6 +874,16 @@ public final class MainActivity extends Activity {
             writeDiagnosticReport(data.getData());
             return;
         }
+        if (request == SCAN_CHANNEL) {
+            String link = result == RESULT_OK && data != null ? data.getStringExtra(ChannelScanActivity.EXTRA_LINK) : null;
+            if (link != null) {
+                // The service may not be bound again yet; the link waits for it.
+                pendingLink = link;
+                pendingLinkAnnounced = false;
+                handlePendingLink();
+            }
+            return;
+        }
         if (request != ENABLE_BLUETOOTH) return;
         if (result == RESULT_OK) showRadioPicker();
         else pendingPicker = null;
@@ -940,6 +974,185 @@ public final class MainActivity extends Activity {
         meshcore.setOnClickListener(view -> openWebsite(ABOUT_MESHCORE));
         about.addView(meshcore, withTop(4));
     }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String link = linkFrom(intent);
+        if (link == null) return;
+        pendingLink = link;
+        pendingLinkAnnounced = false;
+        handlePendingLink();
+    }
+
+    /** A channel link this activity was opened with (a scanned code or a shared link), or null. */
+    private static String linkFrom(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return null;
+        // Reopening from Recents delivers the old link again; it was handled then.
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
+        String link = intent.getData().toString();
+        return ChannelLink.looksLikeChannelLink(link) ? link : null;
+    }
+
+    /**
+     * Asks to add a waiting channel link once the chat rules are accepted, the service is bound
+     * and the link's radio is connected. Until then the link waits, and the user is told once.
+     */
+    private void handlePendingLink() {
+        if (pendingLink == null || service == null || startupDialog != null || isFinishing()
+                || !ChatModeration.rulesAccepted(preferences)) return;
+        ChannelLink.Offer offer;
+        try {
+            offer = ChannelLink.parse(pendingLink);
+        } catch (IllegalArgumentException invalid) {
+            pendingLink = null;
+            notifyUser(invalid.getMessage());
+            return;
+        }
+        Network network = MeshService.network(offer);
+        if (!radioState(network).ready()) {
+            if (!pendingLinkAnnounced) notifyUser(getString(R.string.channel_join_waiting, network.label()));
+            pendingLinkAnnounced = true;
+            return;
+        }
+        String link = pendingLink;
+        pendingLink = null;
+        pendingLinkAnnounced = false;
+        if (screen != Screen.RADIOS) {
+            screen = Screen.RADIOS;
+            render();
+        }
+        confirmChannelJoin(link);
+    }
+
+    /** Shows a channel of this radio as a QR code; asks which channel first when there are several (0.2.5). */
+    private void showChannelShare(Network network) {
+        List<ChannelLink.Share> shares = service == null ? List.of() : service.channelShares(network);
+        if (shares.isEmpty()) {
+            notifyUser(getString(R.string.channel_share_none));
+            return;
+        }
+        if (shares.size() == 1) {
+            showChannelCode(shares.get(0));
+            return;
+        }
+        String[] names = shares.stream().map(ChannelLink.Share::label).toArray(String[]::new);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_share_choose)
+                .setItems(names, (dialog, which) -> showChannelCode(shares.get(which)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    void showChannelCode(ChannelLink.Share share) {
+        Bitmap code;
+        try {
+            code = ChannelQr.bitmap(share.link(), dp(280));
+        } catch (WriterException | IllegalArgumentException error) {
+            notifyUser(getString(R.string.channel_share_failed));
+            return;
+        }
+        LinearLayout body = vertical();
+        padding(body, 20, 8, 20, 0);
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(code);
+        image.setAdjustViewBounds(true);
+        image.setContentDescription(getString(R.string.channel_code_description, share.label()));
+        body.addView(image, new LinearLayout.LayoutParams(-1, dp(280)));
+        TextView warning = new TextView(this);
+        warning.setText(R.string.channel_share_warning);
+        warning.setTextSize(14);
+        body.addView(warning, withTop(10));
+        ScrollView scroller = new ScrollView(this);
+        scroller.addView(body);
+        new AlertDialog.Builder(this)
+                .setTitle(share.label())
+                .setView(scroller)
+                .setNegativeButton(android.R.string.ok, null)
+                .setPositiveButton(R.string.channel_share_link, (dialog, which) -> {
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, share.link());
+                    try {
+                        startActivity(Intent.createChooser(send, getString(R.string.channel_share_link)));
+                    } catch (android.content.ActivityNotFoundException unavailable) {
+                        notifyUser(getString(R.string.channel_share_failed));
+                    }
+                })
+                .show();
+    }
+
+    /** Asks for a channel code: scan it with the camera, or paste its link (0.2.5). */
+    void showChannelJoin() {
+        LinearLayout body = vertical();
+        padding(body, 20, 4, 20, 0);
+        TextView help = new TextView(this);
+        help.setText(R.string.channel_join_help);
+        help.setTextSize(14);
+        body.addView(help);
+        EditText input = new EditText(this);
+        input.setHint(R.string.channel_join_hint);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        body.addView(input, withTop(8));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_join)
+                .setView(body)
+                .setNeutralButton(R.string.channel_scan, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.channel_join_next, null)
+                .create();
+        dialog.setOnShowListener(shown -> {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
+                dialog.dismiss();
+                try {
+                    startActivityForResult(new Intent(this, ChannelScanActivity.class), SCAN_CHANNEL);
+                } catch (android.content.ActivityNotFoundException unavailable) {
+                    notifyUser(getString(R.string.channel_scan_no_camera));
+                }
+            });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                String link = input.getText().toString();
+                try {
+                    ChannelLink.parse(link);
+                } catch (IllegalArgumentException invalid) {
+                    input.setError(invalid.getMessage());
+                    return;
+                }
+                dialog.dismiss();
+                pendingLink = link.trim();
+                pendingLinkAnnounced = false;
+                handlePendingLink();
+            });
+        });
+        dialog.show();
+    }
+
+    /** Shows what joining would add, with any settings warning, and adds it on the user's OK. */
+    private void confirmChannelJoin(String link) {
+        if (service == null) return;
+        ChannelLink.Offer offer;
+        ChannelLink.Plan plan;
+        try {
+            offer = ChannelLink.parse(link);
+            plan = service.planChannelJoin(offer);
+        } catch (IllegalArgumentException | IllegalStateException problem) {
+            notifyUser(problem.getMessage());
+            return;
+        }
+        Network network = MeshService.network(offer);
+        String names = plan.add().stream().map(ChannelLink.Channel::name).collect(Collectors.joining(", "));
+        StringBuilder message = new StringBuilder(getString(R.string.channel_join_confirm, names, network.label()));
+        if (plan.warning() != null) message.append("\n\n").append(plan.warning());
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_join)
+                .setMessage(message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.channel_join_add, (dialog, which) -> {
+                    String problem = service == null ? getString(R.string.service_starting) : service.joinChannel(offer);
+                    if (problem != null) notifyUser(problem);
+                    refresh();
+                })
+                .show();
+    }
+
 
     private void showRadioSetup() {
         if (setupDialog != null || service == null) return;
@@ -1424,6 +1637,7 @@ public final class MainActivity extends Activity {
         } else if (screen == Screen.RADIOS) {
             renderRadioCards();
         }
+        handlePendingLink();
     }
 
     private RadioState radioState(Network network) {
