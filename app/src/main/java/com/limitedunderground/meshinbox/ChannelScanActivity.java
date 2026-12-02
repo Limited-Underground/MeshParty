@@ -11,10 +11,13 @@ import android.view.WindowInsets;
 import android.widget.Toast;
 
 import com.google.zxing.BarcodeFormat;
+import com.google.zxing.DecodeHintType;
 import com.journeyapps.barcodescanner.DecoratedBarcodeView;
 import com.journeyapps.barcodescanner.DefaultDecoderFactory;
+import com.journeyapps.barcodescanner.camera.CameraSettings;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Scans one channel or contact QR code with the camera and returns its text (0.2.5, 0.2.6). The camera runs only
@@ -38,7 +41,15 @@ public final class ChannelScanActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         scanner = new DecoratedBarcodeView(this);
-        scanner.getBarcodeView().setDecoderFactory(new DefaultDecoderFactory(List.of(BarcodeFormat.QR_CODE)));
+        // Owner check 2026-12-02: with ZXing's defaults (single "auto" focus) a code on a PC
+        // screen took about 12 s to read on a Note20. Continuous focus keeps the code sharp
+        // while the phone moves, and TRY_HARDER looks at every row for the finder patterns.
+        CameraSettings camera = new CameraSettings();
+        camera.setFocusMode(CameraSettings.FocusMode.CONTINUOUS);
+        camera.setContinuousFocusEnabled(true);
+        scanner.getBarcodeView().setCameraSettings(camera);
+        scanner.getBarcodeView().setDecoderFactory(new DefaultDecoderFactory(
+                List.of(BarcodeFormat.QR_CODE), Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE), null, 0));
         contact = getIntent().getBooleanExtra(EXTRA_CONTACT, false);
         scanner.setStatusText(getString(contact ? R.string.contact_scan_prompt : R.string.channel_scan_prompt));
         scanner.setOnApplyWindowInsetsListener((view, insets) -> {
