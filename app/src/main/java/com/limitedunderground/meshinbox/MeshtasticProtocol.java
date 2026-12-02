@@ -57,6 +57,7 @@ final class MeshtasticProtocol implements RadioProtocol {
 
     private enum SetupStep { IDLE, AWAITING_KEY, SENT }
     private enum JoinStep { IDLE, AWAITING_KEY, READBACK }
+    private enum ContactStep { IDLE, AWAITING_KEY, SENT }
 
     private Link link;
     private Events events;
@@ -78,6 +79,11 @@ final class MeshtasticProtocol implements RadioProtocol {
     private final Set<Integer> joinChecks = new HashSet<>();
     /** Channels to write once the radio has sent a session key, by slot. */
     private final Map<Integer, ChannelLink.Channel> joinWrites = new TreeMap<>();
+    /** The contact being added (0.2.6) and the admin requests sent for it. */
+    private ContactStep contactStep = ContactStep.IDLE;
+    private ContactLink.Contact addingContact;
+    private final Set<Long> contactRequests = new HashSet<>();
+    private long contactAddRequest;
 
     @Override public UUID serviceId() { return SERVICE; }
     @Override public UUID writeId() { return TO_RADIO; }
@@ -118,6 +124,10 @@ final class MeshtasticProtocol implements RadioProtocol {
         joinWrites.clear();
         joinRequests.clear();
         joinChecks.clear();
+        contactStep = ContactStep.IDLE;
+        addingContact = null;
+        contactRequests.clear();
+        contactAddRequest = 0;
         adminRequests.clear();
         regionRules.clear();
         channels.clear();
@@ -417,6 +427,10 @@ final class MeshtasticProtocol implements RadioProtocol {
             Proto routing = Proto.parse(data.binary(2));
             if (!routing.contains(3)) return;
             long error = routing.number(3);
+            if (contactRequests.contains(requestId)) {
+                contactRouting(requestId, error);
+                return;
+            }
             // A successful acknowledgement keeps the id: the reply to a request may follow it.
             if (error == 0) return;
             adminRequests.remove(requestId);
@@ -486,7 +500,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         if (current == null) throw new IllegalStateException(Text.t("text_setup_not_reported", "The radio has not reported its settings yet."));
         String problem = MeshtasticSetup.validate(request, current.regionRules());
         if (problem != null) throw new IllegalArgumentException(problem);
-        if (setupStep == SetupStep.AWAITING_KEY || joinStep != JoinStep.IDLE) {
+        if (setupStep == SetupStep.AWAITING_KEY || joinStep != JoinStep.IDLE || contactStep != ContactStep.IDLE) {
             throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
         }
         setupRequest = request;
@@ -505,6 +519,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         long requestId = data.number(6);
         if (!adminRequests.remove(requestId)) return;
         joinRequests.remove(requestId);
+        boolean forContact = contactRequests.remove(requestId);
         Proto admin = Proto.parse(data.binary(2));
         if (admin.contains(101)) sessionKey = admin.binary(101);
         boolean loraReply = false;
@@ -527,6 +542,103 @@ final class MeshtasticProtocol implements RadioProtocol {
             if (joinStep == JoinStep.AWAITING_KEY) checkJoinSlot(index);
             else if (joinStep == JoinStep.READBACK) confirmJoin(index);
         }
+        if (forContact && contactStep == ContactStep.AWAITING_KEY) sendContactAdd();
+    }
+
+    /** This radio as a contact link (0.2.6): its node number and owner, as the Meshtastic app shares them; null before it is ready. */
+    String contactShare() {
+        if (!ready || ownUser.length == 0) return null;
+        try {
+            byte[] shared = new ProtoWriter().varintField(1, ownNode).binaryField(2, ownUser).bytes();
+            ContactLink.Contact own = ContactLink.readSharedContact(shared);
+            return ContactLink.meshtastic(ownNode, own.user());
+        } catch (IllegalArgumentException unusable) {
+            return null;
+        }
+    }
+
+    /**
+     * Checks a contact can be added, without changing anything. A node the radio already knows
+     * with a different public key is refused: MeshParty never replaces a key.
+     * Throws IllegalArgumentException or IllegalStateException with a message.
+     */
+    void checkContact(ContactLink.Contact contact) {
+        if (!ready || link == null) throw new IllegalStateException(Text.t("text_mt_not_connected", "Meshtastic is not connected."));
+        if (contact.network() != ContactLink.Network.MESHTASTIC) {
+            throw new IllegalArgumentException(Text.t("text_contact_wrong_network", "This code is for a %1$s contact. Connect a %1$s radio to add it.", "MeshCore"));
+        }
+        Peer own = peers.get(ownNode);
+        if (contact.nodeNumber() == ownNode || (own != null && own.publicKey() != null
+                && Arrays.equals(own.publicKey(), contact.publicKey()))) {
+            throw new IllegalArgumentException(Text.t("text_contact_self", "This code is for your own radio."));
+        }
+        Peer known = peers.get(contact.nodeNumber());
+        if (known != null && known.publicKey() != null && !Arrays.equals(known.publicKey(), contact.publicKey())) {
+            throw new IllegalArgumentException(Text.t("text_contact_key_differs", "Your radio already knows this node with a different key. MeshParty does not replace it."));
+        }
+    }
+
+    /**
+     * Adds the contact with AdminMessage add_contact. The radio is asked for its owner first, which
+     * brings the session key. The radio's acknowledgement adds the node here too; MeshService
+     * calls expireContact() if the radio stops answering.
+     */
+    void addContact(ContactLink.Contact contact) {
+        checkContact(contact);
+        if (contactStep != ContactStep.IDLE || joinStep != JoinStep.IDLE || setupStep == SetupStep.AWAITING_KEY) {
+            throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
+        }
+        contactRequests.clear();
+        addingContact = contact;
+        contactStep = ContactStep.AWAITING_KEY;
+        contactRequests.add(sendAdmin(new ProtoWriter().varintField(3, 1).bytes(), true));
+    }
+
+    /** Ends this contact's add if the radio stopped answering. Returns true if it was still running. */
+    boolean expireContact(ContactLink.Contact contact) {
+        if (contactStep == ContactStep.IDLE || addingContact != contact) return false;
+        failContact(Text.t("text_contact_no_answer", "The radio did not answer while adding the contact."));
+        return true;
+    }
+
+    private void sendContactAdd() {
+        try {
+            contactAddRequest = sendAdmin(ContactLink.addContactAdmin(addingContact), false);
+            contactRequests.add(contactAddRequest);
+            contactStep = ContactStep.SENT;
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            failContact(Text.t("text_contact_send_failed", "The contact could not be sent to the radio."));
+        }
+    }
+
+    private void contactRouting(long requestId, long error) throws MalformedProtobuf {
+        if (error != 0) {
+            adminRequests.remove(requestId);
+            failContact(error == ADMIN_BAD_SESSION_KEY
+                    ? Text.t("text_contact_key_expired", "The radio refused the contact because its session key expired. Try again.")
+                    : Text.t("text_contact_refused_code", "The radio refused the contact (routing code %1$d).", error));
+            return;
+        }
+        // The owner request's acknowledgement: its reply follows.
+        if (requestId != contactAddRequest || contactStep != ContactStep.SENT) return;
+        adminRequests.remove(requestId);
+        ContactLink.Contact added = addingContact;
+        endContact();
+        Peer known = peers.get(added.nodeNumber());
+        updatePeer(added.nodeNumber(), Proto.parse(added.user()), known == null ? 0 : known.channel(), false);
+        if (events != null) events.notice(Text.t("text_contact_added", "Contact %1$s added to your radio.", added.label()));
+    }
+
+    private void failContact(String reason) {
+        endContact();
+        if (events != null) events.notice(reason);
+    }
+
+    private void endContact() {
+        contactStep = ContactStep.IDLE;
+        addingContact = null;
+        contactRequests.clear();
+        contactAddRequest = 0;
     }
 
     private void sendSetupChanges() {
@@ -634,7 +746,7 @@ final class MeshtasticProtocol implements RadioProtocol {
      */
     void joinChannels(ChannelLink.Offer offer) {
         ChannelLink.Plan plan = planJoin(offer);
-        if (joinStep != JoinStep.IDLE || setupStep == SetupStep.AWAITING_KEY) {
+        if (joinStep != JoinStep.IDLE || setupStep == SetupStep.AWAITING_KEY || contactStep != ContactStep.IDLE) {
             throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
         }
         joinWrites.clear();

@@ -17,16 +17,19 @@ import com.journeyapps.barcodescanner.DefaultDecoderFactory;
 import java.util.List;
 
 /**
- * Scans one channel QR code with the camera and returns its text (0.2.5). The camera runs only
+ * Scans one channel or contact QR code with the camera and returns its text (0.2.5, 0.2.6). The camera runs only
  * while this screen is open, and images stay on the phone. ZXing's own capture screen needs
  * AndroidX, which MeshParty does not use, so this screen asks for the camera itself.
  */
 public final class ChannelScanActivity extends Activity {
     static final String EXTRA_LINK = "link";
+    /** True when scanning a contact code (0.2.6); the prompts then name contacts. */
+    static final String EXTRA_CONTACT = "contact";
     private static final int CAMERA_PERMISSION = 1;
 
     private DecoratedBarcodeView scanner;
     private boolean done;
+    private boolean contact;
 
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(AppLanguage.wrap(base));
@@ -36,7 +39,8 @@ public final class ChannelScanActivity extends Activity {
         super.onCreate(state);
         scanner = new DecoratedBarcodeView(this);
         scanner.getBarcodeView().setDecoderFactory(new DefaultDecoderFactory(List.of(BarcodeFormat.QR_CODE)));
-        scanner.setStatusText(getString(R.string.channel_scan_prompt));
+        contact = getIntent().getBooleanExtra(EXTRA_CONTACT, false);
+        scanner.setStatusText(getString(contact ? R.string.contact_scan_prompt : R.string.channel_scan_prompt));
         scanner.setOnApplyWindowInsetsListener((view, insets) -> {
             Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             scanner.getStatusView().setPadding(safe.left, 0, safe.right, safe.bottom + 48);
@@ -70,7 +74,7 @@ public final class ChannelScanActivity extends Activity {
         if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
             scanner.resume();
         } else {
-            Toast.makeText(this, R.string.channel_scan_no_camera, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, contact ? R.string.contact_scan_no_camera : R.string.channel_scan_no_camera, Toast.LENGTH_LONG).show();
             setResult(RESULT_CANCELED);
             finish();
         }

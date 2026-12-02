@@ -120,6 +120,7 @@ public final class MainActivity extends Activity {
     private static final int NOTIFICATION_PERMISSION = 3;
     private static final int EXPORT_DIAGNOSTICS = 4;
     private static final int SCAN_CHANNEL = 5;
+    private static final int SCAN_CONTACT = 6;
     private static final String WHATS_NEW_SEEN = "whats_new_seen";
     private static final String NOTIFICATIONS_ASKED = "notifications_asked";
     private static final String ABOUT_MESHTASTIC = "https://meshtastic.org/downloads/#apps";
@@ -153,7 +154,7 @@ public final class MainActivity extends Activity {
     private AlertDialog feedbackDialog;
     private AlertDialog setupDialog;
     private AlertDialog startupDialog;
-    /** A channel link that was scanned or opened from another app, waiting for its radio (0.2.5). */
+    /** A channel (0.2.5) or contact (0.2.6) link that was scanned or opened from another app, waiting for its radio. */
     private String pendingLink;
     private boolean pendingLinkAnnounced;
     private final EnumSet<Network> allNodes = EnumSet.noneOf(Network.class);
@@ -712,6 +713,14 @@ public final class MainActivity extends Activity {
                 addEqual(channelRow, share, 0);
                 addEqual(channelRow, join, 6);
                 card.addView(channelRow, withTop(4));
+                LinearLayout contactRow = horizontal();
+                Button shareContact = button(getString(R.string.contact_share), tint, ink);
+                shareContact.setOnClickListener(view -> showContactShare(network));
+                Button addContact = button(getString(R.string.contact_add), tint, ink);
+                addContact.setOnClickListener(view -> showContactAdd());
+                addEqual(contactRow, shareContact, 0);
+                addEqual(contactRow, addContact, 6);
+                card.addView(contactRow, withTop(4));
             }
             if (state.ready() && state.health() != null) addHealth(card, state.health());
             if (state.ready()) addNodes(card, network, state.nodes());
@@ -874,7 +883,8 @@ public final class MainActivity extends Activity {
             writeDiagnosticReport(data.getData());
             return;
         }
-        if (request == SCAN_CHANNEL) {
+        if (request == SCAN_CHANNEL || request == SCAN_CONTACT) {
+            // Either kind of code is taken from either scan: a channel code goes to Join a channel.
             String link = result == RESULT_OK && data != null ? data.getStringExtra(ChannelScanActivity.EXTRA_LINK) : null;
             if (link != null) {
                 // The service may not be bound again yet; the link waits for it.
@@ -984,22 +994,26 @@ public final class MainActivity extends Activity {
         handlePendingLink();
     }
 
-    /** A channel link this activity was opened with (a scanned code or a shared link), or null. */
+    /** A channel or contact link this activity was opened with (a scanned code or a shared link), or null. */
     private static String linkFrom(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return null;
         // Reopening from Recents delivers the old link again; it was handled then.
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
         String link = intent.getData().toString();
-        return ChannelLink.looksLikeChannelLink(link) ? link : null;
+        return ChannelLink.looksLikeChannelLink(link) || ContactLink.looksLikeContactLink(link) ? link : null;
     }
 
     /**
-     * Asks to add a waiting channel link once the chat rules are accepted, the service is bound
-     * and the link's radio is connected. Until then the link waits, and the user is told once.
+     * Asks to add a waiting channel or contact link once the chat rules are accepted, the service
+     * is bound and the link's radio is connected. Until then the link waits, and the user is told once.
      */
     private void handlePendingLink() {
         if (pendingLink == null || service == null || startupDialog != null || isFinishing()
                 || !ChatModeration.rulesAccepted(preferences)) return;
+        if (ContactLink.looksLikeContactLink(pendingLink)) {
+            handlePendingContact();
+            return;
+        }
         ChannelLink.Offer offer;
         try {
             offer = ChannelLink.parse(pendingLink);
@@ -1024,6 +1038,82 @@ public final class MainActivity extends Activity {
         confirmChannelJoin(link);
     }
 
+    private void handlePendingContact() {
+        ContactLink.Contact contact;
+        try {
+            contact = ContactLink.parse(pendingLink);
+        } catch (IllegalArgumentException invalid) {
+            pendingLink = null;
+            notifyUser(invalid.getMessage());
+            return;
+        }
+        Network network = MeshService.network(contact);
+        if (!radioState(network).ready()) {
+            if (!pendingLinkAnnounced) notifyUser(getString(R.string.contact_add_waiting, network.label()));
+            pendingLinkAnnounced = true;
+            return;
+        }
+        String link = pendingLink;
+        pendingLink = null;
+        pendingLinkAnnounced = false;
+        if (screen != Screen.RADIOS) {
+            screen = Screen.RADIOS;
+            render();
+        }
+        confirmContactAdd(link);
+    }
+
+    /** Shows this radio's own contact as a QR code (0.2.6). */
+    private void showContactShare(Network network) {
+        String link = service == null ? null : service.contactShare(network);
+        if (link == null) {
+            notifyUser(getString(R.string.contact_share_none));
+            return;
+        }
+        String name;
+        try {
+            name = ContactLink.parse(link).label();
+        } catch (IllegalArgumentException unusable) {
+            notifyUser(getString(R.string.channel_share_failed));
+            return;
+        }
+        showContactCode(name, link);
+    }
+
+    void showContactCode(String name, String link) {
+        showCode(name, link, getString(R.string.contact_code_description, name), getString(R.string.contact_share_note));
+    }
+
+    /** Asks for a contact code: scan it with the camera, or paste its link (0.2.6). */
+    void showContactAdd() {
+        showLinkInput(R.string.contact_add, R.string.contact_add_help, R.string.contact_add_hint, SCAN_CONTACT,
+                R.string.contact_scan_no_camera, link -> ContactLink.parse(link));
+    }
+
+    /** Shows who would be added, and adds the contact on the user's OK. */
+    private void confirmContactAdd(String link) {
+        if (service == null) return;
+        ContactLink.Contact contact;
+        try {
+            contact = ContactLink.parse(link);
+            service.checkContact(contact);
+        } catch (IllegalArgumentException | IllegalStateException problem) {
+            notifyUser(problem.getMessage());
+            return;
+        }
+        Network network = MeshService.network(contact);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.contact_add)
+                .setMessage(getString(R.string.contact_add_confirm, contact.label(), network.label()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.contact_add_button, (dialog, which) -> {
+                    String problem = service == null ? getString(R.string.service_starting) : service.addContact(contact);
+                    if (problem != null) notifyUser(problem);
+                    refresh();
+                })
+                .show();
+    }
+
     /** Shows a channel of this radio as a QR code; asks which channel first when there are several (0.2.5). */
     private void showChannelShare(Network network) {
         List<ChannelLink.Share> shares = service == null ? List.of() : service.channelShares(network);
@@ -1044,9 +1134,15 @@ public final class MainActivity extends Activity {
     }
 
     void showChannelCode(ChannelLink.Share share) {
+        showCode(share.label(), share.link(), getString(R.string.channel_code_description, share.label()),
+                getString(R.string.channel_share_warning));
+    }
+
+    /** A QR code window for a channel or contact link, with a note under the code and Share link. */
+    private void showCode(String title, String link, String description, String note) {
         Bitmap code;
         try {
-            code = ChannelQr.bitmap(share.link(), dp(280));
+            code = ChannelQr.bitmap(link, dp(280));
         } catch (WriterException | IllegalArgumentException error) {
             notifyUser(getString(R.string.channel_share_failed));
             return;
@@ -1056,21 +1152,21 @@ public final class MainActivity extends Activity {
         ImageView image = new ImageView(this);
         image.setImageBitmap(code);
         image.setAdjustViewBounds(true);
-        image.setContentDescription(getString(R.string.channel_code_description, share.label()));
+        image.setContentDescription(description);
         body.addView(image, new LinearLayout.LayoutParams(-1, dp(280)));
         TextView warning = new TextView(this);
-        warning.setText(R.string.channel_share_warning);
+        warning.setText(note);
         warning.setTextSize(14);
         body.addView(warning, withTop(10));
         ScrollView scroller = new ScrollView(this);
         scroller.addView(body);
         new AlertDialog.Builder(this)
-                .setTitle(share.label())
+                .setTitle(title)
                 .setView(scroller)
                 .setNegativeButton(android.R.string.ok, null)
                 .setPositiveButton(R.string.channel_share_link, (dialog, which) -> {
                     Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, share.link());
+                            .putExtra(Intent.EXTRA_TEXT, link);
                     try {
                         startActivity(Intent.createChooser(send, getString(R.string.channel_share_link)));
                     } catch (android.content.ActivityNotFoundException unavailable) {
@@ -1082,18 +1178,29 @@ public final class MainActivity extends Activity {
 
     /** Asks for a channel code: scan it with the camera, or paste its link (0.2.5). */
     void showChannelJoin() {
+        showLinkInput(R.string.channel_join, R.string.channel_join_help, R.string.channel_join_hint, SCAN_CHANNEL,
+                R.string.channel_scan_no_camera, link -> ChannelLink.parse(link));
+    }
+
+    /** Checks a pasted link; throws IllegalArgumentException with a message for the user. */
+    private interface LinkCheck {
+        void check(String link);
+    }
+
+    /** A window that scans a code with the camera or takes a pasted link, then hands it on. */
+    private void showLinkInput(int title, int helpText, int hint, int scanRequest, int noCamera, LinkCheck checker) {
         LinearLayout body = vertical();
         padding(body, 20, 4, 20, 0);
         TextView help = new TextView(this);
-        help.setText(R.string.channel_join_help);
+        help.setText(helpText);
         help.setTextSize(14);
         body.addView(help);
         EditText input = new EditText(this);
-        input.setHint(R.string.channel_join_hint);
+        input.setHint(hint);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         body.addView(input, withTop(8));
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.channel_join)
+                .setTitle(title)
                 .setView(body)
                 .setNeutralButton(R.string.channel_scan, null)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -1103,15 +1210,16 @@ public final class MainActivity extends Activity {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
                 dialog.dismiss();
                 try {
-                    startActivityForResult(new Intent(this, ChannelScanActivity.class), SCAN_CHANNEL);
+                    startActivityForResult(new Intent(this, ChannelScanActivity.class)
+                            .putExtra(ChannelScanActivity.EXTRA_CONTACT, scanRequest == SCAN_CONTACT), scanRequest);
                 } catch (android.content.ActivityNotFoundException unavailable) {
-                    notifyUser(getString(R.string.channel_scan_no_camera));
+                    notifyUser(getString(noCamera));
                 }
             });
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 String link = input.getText().toString();
                 try {
-                    ChannelLink.parse(link);
+                    checker.check(link);
                 } catch (IllegalArgumentException invalid) {
                     input.setError(invalid.getMessage());
                     return;

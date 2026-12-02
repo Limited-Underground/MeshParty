@@ -2,6 +2,12 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
+## 0.2.6 (version code 16), in progress
+
+- Contact QR codes, on Meshtastic and MeshCore. **Share my contact** on a connected radio's card shows a QR code and link for your own radio (its name and public key; nothing secret). **Add a contact** scans a contact code with the camera or takes a pasted link; MeshParty shows who it will add and adds them to the radio after you confirm. Nothing else on the radio changes. Contact links opened from the phone's camera app or another app (`meshcore://contact/add…`, `https://meshtastic.org/v/…`) open the same window.
+- Formats are the networks' own: MeshCore `meshcore://contact/add?name=…&public_key=…&type=…`, added with the companion command that adds a contact (no route yet, so the radio floods until it learns one); Meshtastic `https://meshtastic.org/v/#…` (a SharedContact, as the Meshtastic app shares it), added with the radio's add-contact admin message. Codes are checked strictly: a wrong key length, an empty or too long name, an unknown contact type or a bad node number is refused with a message. MeshParty never replaces a key the radio already has for a node, and does not mark scanned keys as verified.
+- The in-app privacy policy explains contact codes.
+
 ## 0.2.5 (version code 15), in progress
 
 - Channel QR codes, on Meshtastic and MeshCore. **Share a channel** on a connected radio's card shows a QR code for one of its named channels, with **Share link** to send the link. **Join a channel** scans a code with the camera or takes a pasted link; MeshParty shows what it will add and adds it to a free channel slot after you confirm, then reads it back from the radio. Nothing else on the radio changes. Links from the phone's camera app or another app (`meshcore://channel/add…`, `https://meshtastic.org/e/…`) open the same window.
