@@ -971,6 +971,9 @@ public final class MainActivity extends Activity {
         about.addView(label(getString(R.string.app_version, BuildConfig.VERSION_NAME),
                 14, ink, true));
         about.addView(label(getString(R.string.independent_app), 14, ink, false), withTop(4));
+        about.addView(label(getString(R.string.not_affiliated), 14, ink, false), withTop(4));
+        // Meshtastic LLC's attribution statement, word for word and in English in every language.
+        about.addView(label(getString(R.string.meshtastic_trademark), 13, muted, false), withTop(4));
         Button whatsNew = button(getString(R.string.whats_new_button), tint, ink);
         whatsNew.setOnClickListener(view -> showWhatsNew());
         about.addView(whatsNew, withTop(7));

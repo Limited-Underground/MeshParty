@@ -13,6 +13,7 @@
     <string name="diagnostics_saved">Файл диагностики сохранён.</string>
     <string name="diagnostics_save_failed">Не удалось сохранить файл диагностики. Выберите другое место и повторите попытку.</string>
     <string name="independent_app">MeshParty от Limited Underground — независимая альтернатива для работы с обеими сетями на одном экране. Приложение не призвано заменить официальные приложения MeshCore или Meshtastic. Я рекомендую пользоваться обоими официальными приложениями.</string>
+    <string name="not_affiliated">MeshParty — независимое приложение, не связанное с проектом Meshtastic или MeshCore и не одобренное ими.</string>
     <string name="chat_safety">Безопасность чата</string>
     <string name="chat_safety_summary">Откройте параметры полученного сообщения, чтобы пожаловаться на нарушение, заблокировать отправителя или отключить звук поддерживаемого канала.</string>
     <string name="chat_rules">Правила чата</string>
