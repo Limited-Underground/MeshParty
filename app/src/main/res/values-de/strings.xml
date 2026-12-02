@@ -13,6 +13,7 @@
     <string name="diagnostics_saved">Diagnosedatei gespeichert.</string>
     <string name="diagnostics_save_failed">Die Diagnosedatei konnte nicht gespeichert werden. Wähle einen anderen Speicherort und versuche es erneut.</string>
     <string name="independent_app">MeshParty von Limited Underground ist eine unabhängige Alternative, um beide Netze auf einem Bildschirm zu nutzen. Sie soll die offiziellen Apps von MeshCore oder Meshtastic nicht ersetzen. Ich empfehle dir, beide offiziellen Apps zu verwenden.</string>
+    <string name="not_affiliated">MeshParty ist eine unabhängige App, die weder mit dem Meshtastic-Projekt noch mit MeshCore verbunden ist oder von ihnen unterstützt wird.</string>
     <string name="chat_safety">Chat-Sicherheit</string>
     <string name="chat_safety_summary">Öffne die Optionen einer empfangenen Nachricht, um Missbrauch zu melden, einen Absender zu blockieren oder einen unterstützten Kanal stummzuschalten.</string>
     <string name="chat_rules">Chatregeln</string>

@@ -13,6 +13,7 @@
     <string name="diagnostics_saved">Archivo de diagnóstico guardado.</string>
     <string name="diagnostics_save_failed">No se pudo guardar el archivo de diagnóstico. Elige otra ubicación e inténtalo de nuevo.</string>
     <string name="independent_app">MeshParty de Limited Underground es una alternativa independiente para usar ambas redes desde una sola pantalla. No pretende sustituir las apps oficiales de MeshCore o Meshtastic. Te animo a usar ambas apps oficiales.</string>
+    <string name="not_affiliated">MeshParty es una app independiente, sin afiliación con el proyecto Meshtastic ni con MeshCore, y sin su respaldo.</string>
     <string name="chat_safety">Seguridad del chat</string>
     <string name="chat_safety_summary">Abre las opciones de un mensaje recibido para denunciar abusos, bloquear a un remitente o silenciar un canal compatible.</string>
     <string name="chat_rules">Normas del chat</string>

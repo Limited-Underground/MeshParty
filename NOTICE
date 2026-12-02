@@ -1,2 +1,20 @@
 MeshParty
 Copyright 2026 Limited Underground
+
+MeshParty is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, version 3 (GPL-3.0). See LICENSE for the full text. This applies
+from version 0.2.6. Releases up to and including 0.2.5 were published under
+the Apache License 2.0, and copies already received under that licence keep it.
+
+The Meshtastic and MeshCore support in MeshParty is its own code. It reads and
+writes the radios' Bluetooth formats directly and copies no Meshtastic .proto
+files or MeshCore source.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
+
+MeshParty is an independent app, not affiliated with or endorsed by the Meshtastic project or MeshCore.
+
+Third-party components keep their own licences:
+- ZXing core and zxing-android-embedded (QR codes): Apache License 2.0.
+- Gradle wrapper (gradlew, gradlew.bat, gradle/wrapper): Apache License 2.0.

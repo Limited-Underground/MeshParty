@@ -7,6 +7,8 @@ Changes to the MeshParty Android app, newest first. Each version that reaches Go
 - Contact QR codes, on Meshtastic and MeshCore. **Share my contact** on a connected radio's card shows a QR code and link for your own radio (its name and public key; nothing secret). **Add a contact** scans a contact code with the camera or takes a pasted link; MeshParty shows who it will add and adds them to the radio after you confirm. Nothing else on the radio changes. Contact links opened from the phone's camera app or another app (`meshcore://contact/add…`, `https://meshtastic.org/v/…`) open the same window.
 - Formats are the networks' own: MeshCore `meshcore://contact/add?name=…&public_key=…&type=…`, added with the companion command that adds a contact (no route yet, so the radio floods until it learns one); Meshtastic `https://meshtastic.org/v/#…` (a SharedContact, as the Meshtastic app shares it), added with the radio's add-contact admin message. Codes are checked strictly: a wrong key length, an empty or too long name, an unknown contact type or a bad node number is refused with a message. MeshParty never replaces a key the radio already has for a node, and does not mark scanned keys as verified.
 - The in-app privacy policy explains contact codes.
+- MeshParty is now licensed under the GNU General Public License version 3 (GPL-3.0). Releases up to 0.2.5 were Apache License 2.0.
+- Settings › About MeshParty and the privacy policy show the Meshtastic trademark statement and that MeshParty is not affiliated with or endorsed by the Meshtastic project or MeshCore.
 
 ## 0.2.5 (version code 15), in progress
 

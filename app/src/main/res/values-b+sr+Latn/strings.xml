@@ -13,6 +13,7 @@
     <string name="diagnostics_saved">Dijagnostički fajl je sačuvan.</string>
     <string name="diagnostics_save_failed">Dijagnostički fajl nije moguće sačuvati. Izaberite drugu lokaciju i pokušajte ponovo.</string>
     <string name="independent_app">MeshParty kompanije Limited Underground je nezavisna alternativa za korišćenje obe mreže sa jednog ekrana. Nije namenjen da zameni zvanične aplikacije MeshCore ili Meshtastic. Preporučujem vam da koristite obe zvanične aplikacije.</string>
+    <string name="not_affiliated">MeshParty je nezavisna aplikacija koja nije povezana sa projektom Meshtastic ni sa MeshCore-om, niti je oni podržavaju.</string>
     <string name="chat_safety">Bezbednost četa</string>
     <string name="chat_safety_summary">Otvorite opcije primljene poruke da biste prijavili zloupotrebu, blokirali pošiljaoca ili isključili zvuk podržanog kanala.</string>
     <string name="chat_rules">Pravila četa</string>

@@ -16,6 +16,8 @@
     <string name="diagnostics_save_failed">Could not save the diagnostics file. Choose another location and try again.</string>
     <string name="app_version" translatable="false">MeshParty %1$s</string>
     <string name="independent_app">MeshParty by Limited Underground is an independent alternative for using both networks from one screen. It is not intended to replace the official MeshCore or Meshtastic apps. I encourage you to use both official apps.</string>
+    <string name="meshtastic_trademark" translatable="false">Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.</string>
+    <string name="not_affiliated">MeshParty is an independent app, not affiliated with or endorsed by the Meshtastic project or MeshCore.</string>
     <string name="chat_safety">Chat safety</string>
     <string name="chat_safety_summary">Open a received message’s options to report abuse, block a sender, or mute a supported channel.</string>
     <string name="chat_rules">Chat rules</string>

@@ -2,7 +2,7 @@
 
 MeshParty is a standalone Android app for one Meshtastic radio and one MeshCore radio. It uses two independent Bluetooth LE connections and shows messages from both in one inbox. Each send button has its own channel or direct-message destination.
 
-MeshParty is an independent alternative for using both networks from one screen. It is not intended to replace the official MeshCore or Meshtastic apps. I encourage you to use both official apps. [MeshCore Android app](https://play.google.com/store/apps/details?id=com.liamcottle.meshcore.android) · [Meshtastic downloads](https://meshtastic.org/downloads/#apps)
+MeshParty is an independent alternative for using both networks from one screen, not affiliated with or endorsed by the Meshtastic project or MeshCore (see [Trademarks](#trademarks)). It is not intended to replace the official MeshCore or Meshtastic apps. I encourage you to use both official apps. [MeshCore Android app](https://play.google.com/store/apps/details?id=com.liamcottle.meshcore.android) · [Meshtastic downloads](https://meshtastic.org/downloads/#apps)
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md). Released versions: [GitHub releases](https://github.com/Limited-Underground/MeshParty/releases).
 
@@ -32,6 +32,14 @@ For Google Play testing, see [Google Play internal testing](docs/PLAY-INTERNAL-T
 
 ## Licence
 
-MeshParty is available under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the copyright notice.
+MeshParty is free software under the [GNU General Public License version 3](LICENSE) (GPL-3.0), from version 0.2.6. Releases up to and including 0.2.5 were published under the Apache License 2.0. See [NOTICE](NOTICE) for the copyright notice and third-party licences.
+
+The Meshtastic and MeshCore support is MeshParty's own code: it reads and writes the radios' Bluetooth formats directly and copies no Meshtastic `.proto` files or MeshCore source.
+
+## Trademarks
+
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
+
+MeshParty is an independent app, not affiliated with or endorsed by the Meshtastic project or MeshCore.
 
 Public contact [admin@limitedunderground.com](mailto:admin@limitedunderground.com).
