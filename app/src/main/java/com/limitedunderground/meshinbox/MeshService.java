@@ -586,6 +586,57 @@ public final class MeshService extends Service {
         return null;
     }
 
+    /** The network a contact link belongs to. */
+    public static Network network(ContactLink.Contact contact) {
+        return contact.network() == ContactLink.Network.MESHTASTIC ? Network.MESHTASTIC : Network.MESHCORE;
+    }
+
+    /** The connected radio's own contact link (0.2.6), or null when it is not ready or has not reported it. */
+    public String contactShare(Network network) {
+        Session session = sessions.get(network);
+        if (!session.ready) return null;
+        if (session.protocol instanceof MeshtasticProtocol meshtastic) return meshtastic.contactShare();
+        if (session.protocol instanceof MeshCoreProtocol meshcore) return meshcore.contactShare();
+        return null;
+    }
+
+    /** Checks the contact can be added. Throws IllegalArgumentException or IllegalStateException with a message. */
+    public void checkContact(ContactLink.Contact contact) {
+        Network network = network(contact);
+        Session session = sessions.get(network);
+        if (!session.ready) throw new IllegalStateException(network == Network.MESHTASTIC
+                ? Text.t("text_connect_meshtastic_first", "Connect the Meshtastic radio first.")
+                : Text.t("text_connect_meshcore_first", "Connect the MeshCore radio first."));
+        if (session.protocol instanceof MeshtasticProtocol meshtastic) meshtastic.checkContact(contact);
+        else if (session.protocol instanceof MeshCoreProtocol meshcore) meshcore.checkContact(contact);
+        else throw new IllegalStateException(Text.t("text_contact_send_failed", "The contact could not be sent to the radio."));
+    }
+
+    /** Adds the contact to the radio. Returns a problem, or null once started; the result shows as the radio's notice. */
+    public String addContact(ContactLink.Contact contact) {
+        Session session = sessions.get(network(contact));
+        // Set before the radio is asked, so a failure the protocol reports at once is not overwritten.
+        String previous = session.notice;
+        session.notice = Text.t("text_contact_sending", "Adding the contact to your radio…");
+        try {
+            checkContact(contact);
+            if (session.protocol instanceof MeshtasticProtocol meshtastic) {
+                meshtastic.addContact(contact);
+                // MeshCore commands time out by themselves; a Meshtastic add needs its own limit.
+                main.postDelayed(() -> {
+                    if (session.protocol == meshtastic) meshtastic.expireContact(contact);
+                }, JOIN_CONFIRM_TIMEOUT_MS);
+            } else if (session.protocol instanceof MeshCoreProtocol meshcore) {
+                meshcore.addContact(contact);
+            }
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            session.notice = previous;
+            return error.getMessage() == null ? Text.t("text_contact_send_failed", "The contact could not be sent to the radio.") : error.getMessage();
+        }
+        publish();
+        return null;
+    }
+
     private void publish() {
         for (Runnable listener : List.copyOf(listeners)) listener.run();
     }

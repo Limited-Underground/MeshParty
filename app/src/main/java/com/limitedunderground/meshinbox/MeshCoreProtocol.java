@@ -32,6 +32,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final byte DEVICE_QUERY = 22;
     private static final byte GET_CHANNEL = 31;
     private static final byte SET_CHANNEL = 32;
+    private static final byte ADD_UPDATE_CONTACT = 9;
     private static final byte GET_BATTERY_AND_STORAGE = 20;
     private static final byte PROTOCOL_VERSION = 3;
 
@@ -58,6 +59,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final int NEW_CONTACT = 0x8A;
     private static final int CONTACT_DELETED = 0x8F;
     private static final int NOT_FOUND = 2;
+    private static final int TABLE_FULL = 3;
     private static final int CHAT_CONTACT = 1;
 
     private static final int PUBLIC_KEY_BYTES = 32;
@@ -67,13 +69,15 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final int CONTACT_NAME_OFFSET = 1 + PUBLIC_KEY_BYTES + 3 + 64;
     private static final int CONTACT_ADVERT_TIME_OFFSET = CONTACT_NAME_OFFSET + ADVERT_NAME_BYTES;
     private static final int CONTACT_UPDATED_OFFSET = CONTACT_ADVERT_TIME_OFFSET + 12;
+    /** CMD_ADD_UPDATE_CONTACT up to last_advert_timestamp: the contact record layout without the optional fields. */
+    static final int ADD_CONTACT_BYTES = CONTACT_ADVERT_TIME_OFFSET + 4;
     private static final int MAX_TEXT_BYTES = 160;
     private static final long COMMAND_TIMEOUT_MS = 8_000;
     private static final long POLL_INTERVAL_MS = 30_000;
     private static final long MAX_ACK_WAIT_MS = 120_000;
 
     private enum Operation { START, DEVICE, CONTACTS, CHANNEL, DRAIN, BATTERY, SEND_DIRECT, SEND_CHANNEL,
-        SETUP_RADIO, SETUP_NAME, SETUP_ADVERT, SETUP_READ, JOIN_SET, JOIN_READ }
+        SETUP_RADIO, SETUP_NAME, SETUP_ADVERT, SETUP_READ, JOIN_SET, JOIN_READ, CONTACT_ADD }
 
     private record SetupStep(Operation operation, byte[] frame) {}
 
@@ -90,6 +94,8 @@ public final class MeshCoreProtocol implements RadioProtocol {
     /** Slots with no name and an all-zero secret, which a joined channel may take. */
     private final TreeSet<Integer> freeSlots = new TreeSet<>();
     private String joining;
+    /** The contact frame being added (0.2.6); recorded here once the radio says OK. */
+    private byte[] addingContact;
     private final Map<String, Contact> contacts = new LinkedHashMap<>();
     private final Map<String, Node> nodes = new LinkedHashMap<>();
     private final Map<Integer, AckWait> expectedAcks = new HashMap<>();
@@ -158,6 +164,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         channelSecrets.clear();
         freeSlots.clear();
         joining = null;
+        addingContact = null;
         contacts.clear();
         nodes.clear();
         expectedAcks.clear();
@@ -364,6 +371,20 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 }
                 runWork();
             }
+            case CONTACT_ADD -> {
+                if (code != OK) return;
+                finishCommand();
+                byte[] added = addingContact;
+                addingContact = null;
+                if (added != null && readContact(added)) {
+                    publishDestinations();
+                    Contact contact = contacts.get(hex(added, 1, PUBLIC_KEY_BYTES));
+                    if (events != null && contact != null) {
+                        events.notice(Text.t("text_contact_added", "Contact %1$s added to your radio.", contact.destination().label()));
+                    }
+                }
+                runWork();
+            }
             case SETUP_ADVERT -> {
                 if (code != OK) return;
                 finishCommand();
@@ -464,6 +485,74 @@ public final class MeshCoreProtocol implements RadioProtocol {
         System.arraycopy(nameBytes, 0, frame, 2, nameBytes.length);
         System.arraycopy(secret, 0, frame, 2 + ADVERT_NAME_BYTES, secret.length);
         return frame;
+    }
+
+    /** This radio as a contact link (0.2.6): its advert name, public key and advert type; null before it is ready. */
+    String contactShare() {
+        if (!ready || selfInfo.length < SELF_NAME_OFFSET) return null;
+        byte[] publicKey = java.util.Arrays.copyOfRange(selfInfo, 4, 4 + PUBLIC_KEY_BYTES);
+        String name = readString(selfInfo, SELF_NAME_OFFSET, ADVERT_NAME_BYTES);
+        int type = unsigned(selfInfo[1]);
+        if (ChannelLink.allZero(publicKey) || !ContactLink.validMeshCoreName(name)
+                || type < ContactLink.MESHCORE_TYPE_MIN || type > ContactLink.MESHCORE_TYPE_MAX) return null;
+        return ContactLink.meshCore(name, publicKey, type);
+    }
+
+    /**
+     * Checks a contact can be added, without changing anything. A contact the radio already has is
+     * refused, because an update would reset the route the radio learned for it.
+     * Throws IllegalArgumentException or IllegalStateException with a message.
+     */
+    void checkContact(ContactLink.Contact contact) {
+        if (!ready || link == null) throw new IllegalStateException(Text.t("text_mc_connecting", "The MeshCore radio is still connecting."));
+        if (contact.network() != ContactLink.Network.MESHCORE) {
+            throw new IllegalArgumentException(Text.t("text_contact_wrong_network", "This code is for a %1$s contact. Connect a %1$s radio to add it.", "Meshtastic"));
+        }
+        if (selfInfo.length >= 4 + PUBLIC_KEY_BYTES
+                && java.util.Arrays.equals(java.util.Arrays.copyOfRange(selfInfo, 4, 4 + PUBLIC_KEY_BYTES), contact.publicKey())) {
+            throw new IllegalArgumentException(Text.t("text_contact_self", "This code is for your own radio."));
+        }
+        if (contacts.containsKey(ChannelLink.hex(contact.publicKey()))) {
+            throw new IllegalArgumentException(Text.t("text_contact_already", "This contact is already on your radio."));
+        }
+    }
+
+    /** Adds the contact with CMD_ADD_UPDATE_CONTACT; the radio's OK adds it to the list here too. */
+    void addContact(ContactLink.Contact contact) {
+        checkContact(contact);
+        if (addingContact != null || joining != null || !setupSteps.isEmpty() || isSetup(operation) || queuedSend != null) {
+            throw new IllegalStateException(Text.t("text_mc_busy", "MeshCore is still processing a message. Try again shortly."));
+        }
+        addingContact = addContactFrame(contact.name(), contact.publicKey(), contact.type());
+        setupSteps.add(new SetupStep(Operation.CONTACT_ADD, addingContact));
+        runWork();
+    }
+
+    /**
+     * CMD_ADD_UPDATE_CONTACT, laid out like the contact record: command, public key (32), type,
+     * flags (0), out path length (-1: no route yet, so the radio floods until it learns one),
+     * out path (64, empty), advert name (32, zero padded), last advert time (0: not heard yet).
+     */
+    static byte[] addContactFrame(String name, byte[] publicKey, int type) {
+        if (!ContactLink.validMeshCoreName(name)) throw ContactLink.badName();
+        if (publicKey.length != PUBLIC_KEY_BYTES || ChannelLink.allZero(publicKey)) throw ContactLink.badKey();
+        if (type < ContactLink.MESHCORE_TYPE_MIN || type > ContactLink.MESHCORE_TYPE_MAX) throw ContactLink.badType();
+        byte[] frame = new byte[ADD_CONTACT_BYTES];
+        frame[0] = ADD_UPDATE_CONTACT;
+        System.arraycopy(publicKey, 0, frame, 1, PUBLIC_KEY_BYTES);
+        frame[1 + PUBLIC_KEY_BYTES] = (byte) type;
+        frame[1 + PUBLIC_KEY_BYTES + 2] = (byte) -1;
+        byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
+        System.arraycopy(nameBytes, 0, frame, CONTACT_NAME_OFFSET, nameBytes.length);
+        return frame;
+    }
+
+    private void endContactAdd(String reason) {
+        setupSteps.removeIf(step -> step.operation() == Operation.CONTACT_ADD);
+        addingContact = null;
+        finishCommand();
+        if (events != null) events.notice(reason);
+        runWork();
     }
 
     private void endJoin(String reason) {
@@ -725,6 +814,10 @@ public final class MeshCoreProtocol implements RadioProtocol {
             setupFailed(Text.t("text_setup_command_refused", "The radio refused the %1$s command (error %2$d).", operationLabel(), error));
         } else if (operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
             endJoin(Text.t("text_join_refused", "The radio refused the channel (error %1$d).", error));
+        } else if (operation == Operation.CONTACT_ADD) {
+            endContactAdd(error == TABLE_FULL
+                    ? Text.t("text_contact_full", "Your radio’s contact list is full. Remove a contact in the %1$s app first.", "MeshCore")
+                    : Text.t("text_contact_refused", "The radio refused the contact (error %1$d).", error));
         } else if (operation == Operation.CHANNEL && error == NOT_FOUND) {
             finishCommand();
             nextChannel++;
@@ -773,6 +866,10 @@ public final class MeshCoreProtocol implements RadioProtocol {
             endJoin(Text.t("text_join_no_answer", "The radio did not answer while adding the channel."));
             return;
         }
+        if (operation == Operation.CONTACT_ADD) {
+            endContactAdd(Text.t("text_contact_no_answer", "The radio did not answer while adding the contact."));
+            return;
+        }
         if (operation == Operation.BATTERY) {
             batteryUnsupported = true;
             finishCommand();
@@ -795,6 +892,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
             case SETUP_ADVERT -> Text.t("text_mc_op_advert", "advert");
             case SETUP_READ -> Text.t("text_mc_op_read", "settings read-back");
             case JOIN_SET, JOIN_READ -> Text.t("text_mc_op_join", "add channel");
+            case CONTACT_ADD -> Text.t("text_mc_op_contact", "add contact");
         };
     }
 

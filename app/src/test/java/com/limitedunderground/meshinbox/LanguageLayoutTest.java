@@ -118,6 +118,15 @@ public class LanguageLayoutTest {
     }
 
     @Test
+    public void contactWindowsFit() {
+        // 0.2.6 contact QR: the Add a contact window and a contact's code.
+        activity.showContactAdd();
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "add a contact");
+        activity.showContactCode("Base Camp", ContactLink.meshCore("Base Camp", ContactLinkTest.KEY, 1));
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "contact code");
+    }
+
+    @Test
     public void languageChoiceShowsEachLanguageOnOneLine() {
         int width = dialogWidth();
         for (AppLanguage language : AppLanguage.values()) {

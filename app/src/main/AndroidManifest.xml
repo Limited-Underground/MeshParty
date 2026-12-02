@@ -24,12 +24,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- 0.2.5: channel links from a scanned code or another app open the Join window. -->
+            <!-- 0.2.5 channel and 0.2.6 contact links from a scanned code or another app open the Join or Add window. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="meshcore" android:host="channel" android:path="/add" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="meshcore" android:host="contact" android:path="/add" />
             </intent-filter>
             <!-- meshtastic.org is not MeshParty's domain, so these links are offered, not verified. -->
             <intent-filter android:autoVerify="false">
@@ -37,6 +43,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="meshtastic.org" android:pathPrefix="/e/" />
+            </intent-filter>
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="meshtastic.org" android:pathPrefix="/v/" />
             </intent-filter>
         </activity>
         <activity android:name=".ChannelScanActivity" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
