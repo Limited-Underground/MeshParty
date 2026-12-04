@@ -2,13 +2,16 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
-## 0.2.6 (version code 16), in progress
+## 0.2.6 (version code 17), in progress
+
+Code 16 went to the internal test track on 2026-12-04; its scanner did not read codes on a Galaxy Note20 (I-226), so 0.2.6 ships as code 17.
 
 - Contact QR codes, on Meshtastic and MeshCore. **Share my contact** on a connected radio's card shows a QR code and link for your own radio (its name and public key; nothing secret). **Add a contact** scans a contact code with the camera or takes a pasted link; MeshParty shows who it will add and adds them to the radio after you confirm. Nothing else on the radio changes. Contact links opened from the phone's camera app or another app (`meshcore://contact/add…`, `https://meshtastic.org/v/…`) open the same window.
 - Formats are the networks' own: MeshCore `meshcore://contact/add?name=…&public_key=…&type=…`, added with the companion command that adds a contact (no route yet, so the radio floods until it learns one); Meshtastic `https://meshtastic.org/v/#…` (a SharedContact, as the Meshtastic app shares it), added with the radio's add-contact admin message. Codes are checked strictly: a wrong key length, an empty or too long name, an unknown contact type or a bad node number is refused with a message. MeshParty never replaces a key the radio already has for a node, and does not mark scanned keys as verified.
 - The in-app privacy policy explains contact codes.
 - MeshParty is now licensed under the GNU General Public License version 3 (GPL-3.0). Releases up to 0.2.5 were Apache License 2.0.
 - Settings › About MeshParty and the privacy policy show the Meshtastic trademark statement and that MeshParty is not affiliated with or endorsed by the Meshtastic project or MeshCore.
+- Faster, steadier QR scanning on phones whose camera image is noisy in dim light (I-187, I-226). The camera keeps focusing continuously and measures light on the centre of the picture, where the code is; the whole width of the picture is searched, so a large code fits; and each picture is also read at half size, which averages out sensor noise. The scan screen logs one line when it closes (pictures tried, reads, average time; never the code's content).
 
 ## 0.2.5 (version code 15), in progress
 

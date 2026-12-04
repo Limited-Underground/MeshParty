@@ -7,17 +7,13 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.WindowInsets;
 import android.widget.Toast;
 
-import com.google.zxing.BarcodeFormat;
-import com.google.zxing.DecodeHintType;
 import com.journeyapps.barcodescanner.DecoratedBarcodeView;
-import com.journeyapps.barcodescanner.DefaultDecoderFactory;
+import com.journeyapps.barcodescanner.DecoderFactory;
 import com.journeyapps.barcodescanner.camera.CameraSettings;
-
-import java.util.List;
-import java.util.Map;
 
 /**
  * Scans one channel or contact QR code with the camera and returns its text (0.2.5, 0.2.6). The camera runs only
@@ -29,8 +25,11 @@ public final class ChannelScanActivity extends Activity {
     /** True when scanning a contact code (0.2.6); the prompts then name contacts. */
     static final String EXTRA_CONTACT = "contact";
     private static final int CAMERA_PERMISSION = 1;
+    private static final String TAG = "ChannelScan";
 
     private DecoratedBarcodeView scanner;
+    /** The decoder in use, for one log line when the screen closes (frame counts only, no content). */
+    private volatile ScanDecoder active;
     private boolean done;
     private boolean contact;
 
@@ -41,15 +40,21 @@ public final class ChannelScanActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         scanner = new DecoratedBarcodeView(this);
-        // Owner check 2026-12-02: with ZXing's defaults (single "auto" focus) a code on a PC
-        // screen took about 12 s to read on a Note20. Continuous focus keeps the code sharp
-        // while the phone moves, and TRY_HARDER looks at every row for the finder patterns.
+        // I-187 (2026-12-02): with ZXing's single "auto" focus a code on a PC screen took about
+        // 12 s on a Note20. Continuous focus settles and follows the distance (Note20 log
+        // 2026-12-04: lens position agreed with the laser distance every time).
+        // I-226 (2026-12-04): the Note20 then never read the code at 28-42 cm in a dim room
+        // (sensor gain about 10x). Metering on the centre exposes for the screen, not the
+        // room; the decode area is the full preview width, not ZXing's default 80% box, so
+        // a large code fits; and every frame is also read at half size, which survives the
+        // noise (ScanDecoder). CameraSettings' other defaults are ZXing's own, as in 0.2.5.
         CameraSettings camera = new CameraSettings();
         camera.setFocusMode(CameraSettings.FocusMode.CONTINUOUS);
-        camera.setContinuousFocusEnabled(true);
+        camera.setMeteringEnabled(true);
         scanner.getBarcodeView().setCameraSettings(camera);
-        scanner.getBarcodeView().setDecoderFactory(new DefaultDecoderFactory(
-                List.of(BarcodeFormat.QR_CODE), Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE), null, 0));
+        scanner.getBarcodeView().setMarginFraction(0.0);
+        DecoderFactory decoders = ScanDecoder.factory();
+        scanner.getBarcodeView().setDecoderFactory(baseHints -> active = (ScanDecoder) decoders.createDecoder(baseHints));
         contact = getIntent().getBooleanExtra(EXTRA_CONTACT, false);
         scanner.setStatusText(getString(contact ? R.string.contact_scan_prompt : R.string.channel_scan_prompt));
         scanner.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -75,6 +80,8 @@ public final class ChannelScanActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        ScanDecoder used = active;
+        if (used != null && used.frames() > 0) Log.i(TAG, "Scan " + used.summary() + " read=" + done);
         scanner.pause();
         super.onPause();
     }
