@@ -239,11 +239,29 @@ public class MeshtasticChannelJoinTest {
 
     @Test
     public void aLeaveTheRadioNeverAnswersEnds() {
-        protocol.leaveChannel(1, "Ops");
-        assertTrue(protocol.expireLeave());
+        long first = protocol.leaveChannel(1, "Ops");
+        assertTrue(protocol.expireLeave(first));
         assertEquals("The radio did not answer while removing the channel.", radio.notice);
-        assertTrue(!protocol.expireLeave());
+        assertTrue(!protocol.expireLeave(first));
+        long second = protocol.leaveChannel(1, "Ops");
+        assertTrue("an earlier removal's timer does not end a later one", !protocol.expireLeave(first));
+        assertTrue(protocol.expireLeave(second));
+    }
+
+    @Test
+    public void aLateRoutingErrorAfterALeaveIsIgnored() throws Exception {
         protocol.leaveChannel(1, "Ops");
+        receive(adminReply(radio.writes.get(0), new ProtoWriter()
+                .binaryField(2, channel(1, ChannelLinkTest.settings("Ops", OPS_KEY), 2)).binaryField(101, SESSION).bytes()));
+        receive(adminReply(radio.writes.get(2), new ProtoWriter().binaryField(2, channel(1, null, 0)).bytes()));
+        assertEquals("Channel Ops removed from your radio.", radio.notice);
+        long setId = packet(radio.writes.get(1)).number(6);
+        byte[] data = new ProtoWriter().varintField(1, 5).binaryField(2, new ProtoWriter().varintField(3, 4).bytes())
+                .fixed32Field(6, setId).bytes();
+        receive(new ProtoWriter().binaryField(2, new ProtoWriter().fixed32Field(1, OWN).fixed32Field(2, OWN)
+                .binaryField(4, data).bytes()).bytes());
+        assertEquals("not reported as a setup failure", "Channel Ops removed from your radio.", radio.notice);
+        assertNull(radio.setupFailure);
     }
 
     private static ChannelLink.Offer offer(byte[] lora, Object... nameAndKey) {
@@ -296,7 +314,9 @@ public class MeshtasticChannelJoinTest {
         List<RadioProtocol.Destination> destinations = List.of();
         boolean ready;
         String notice;
+        String setupFailure;
 
+        @Override public void setupFailed(String information) { setupFailure = information; }
         @Override public void write(byte[] frame) { writes.add(frame); }
         @Override public void read() { }
         @Override public void ready() { ready = true; }

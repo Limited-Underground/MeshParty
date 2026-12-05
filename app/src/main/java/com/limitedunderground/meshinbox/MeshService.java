@@ -627,12 +627,14 @@ public final class MeshService extends Service {
         session.notice = Text.t("text_leave_sending", "Removing the channel from your radio…");
         try {
             if (session.protocol instanceof MeshtasticProtocol meshtastic) {
-                meshtastic.leaveChannel(channel.slot(), channel.name());
+                long generation = meshtastic.leaveChannel(channel.slot(), channel.name());
                 main.postDelayed(() -> {
-                    if (session.protocol == meshtastic) meshtastic.expireLeave();
+                    if (session.protocol == meshtastic) meshtastic.expireLeave(generation);
                 }, JOIN_CONFIRM_TIMEOUT_MS);
             } else if (session.protocol instanceof MeshCoreProtocol meshcore) {
                 meshcore.leaveChannel(channel.slot(), channel.name());
+                // A MeshCore mute is kept by slot; it must not carry over to a channel added there later.
+                moderation.forgetChannel(network, session.address, "channel:" + channel.slot());
             }
         } catch (IllegalArgumentException | IllegalStateException error) {
             session.notice = previous;

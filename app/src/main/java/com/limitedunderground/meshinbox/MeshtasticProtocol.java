@@ -86,6 +86,8 @@ final class MeshtasticProtocol implements RadioProtocol {
     private String leaveName;
     private byte[] leaveKey;
     private final Set<Long> leaveRequests = new HashSet<>();
+    /** Counts removals, so a timer from an earlier one cannot end a later one. */
+    private long leaveGeneration;
     /** The contact being added (0.2.6) and the admin requests sent for it. */
     private ContactStep contactStep = ContactStep.IDLE;
     private ContactLink.Contact addingContact;
@@ -888,7 +890,7 @@ final class MeshtasticProtocol implements RadioProtocol {
      * as disabled and the slot is read back. The primary channel is never removed, and the other
      * channels keep their slots. MeshService calls expireLeave() if the radio stops answering.
      */
-    void leaveChannel(int slot, String name) {
+    long leaveChannel(int slot, String name) {
         if (!ready || link == null) throw new IllegalStateException(Text.t("text_mt_not_connected", "Meshtastic is not connected."));
         Channel channel = channels.get(slot);
         if (slot <= 0 || (channel != null && channel.primary())) {
@@ -904,11 +906,12 @@ final class MeshtasticProtocol implements RadioProtocol {
         leaveKey = channel.psk();
         leaveStep = JoinStep.AWAITING_KEY;
         leaveRequests.add(sendAdmin(new ProtoWriter().varintField(1, slot + 1L).bytes(), true));
+        return ++leaveGeneration;
     }
 
-    /** Ends a removal the radio stopped answering. Returns true if one was running. */
-    boolean expireLeave() {
-        if (leaveStep == JoinStep.IDLE) return false;
+    /** Ends the removal started as {@code generation} if the radio stopped answering. Returns true if it was still running. */
+    boolean expireLeave(long generation) {
+        if (leaveStep == JoinStep.IDLE || generation != leaveGeneration) return false;
         failLeave(Text.t("text_leave_no_answer", "The radio did not answer while removing the channel."));
         return true;
     }
@@ -959,6 +962,8 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
     private void clearLeave() {
+        // Late answers to a finished removal are ignored, not taken for a setup failure.
+        adminRequests.removeAll(leaveRequests);
         leaveStep = JoinStep.IDLE;
         leaveSlot = -1;
         leaveName = null;

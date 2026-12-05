@@ -889,6 +889,12 @@ public final class MeshCoreProtocol implements RadioProtocol {
             setupFailed(Text.t("text_setup_command_refused", "The radio refused the %1$s command (error %2$d).", operationLabel(), error));
         } else if (operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
             endJoin(Text.t("text_join_refused", "The radio refused the channel (error %1$d).", error));
+        } else if (operation == Operation.LEAVE_READ && error == NOT_FOUND) {
+            // Some firmware answers a cleared slot as not found: the channel is gone.
+            byte[] empty = new byte[CHANNEL_INFO_BYTES];
+            empty[0] = (byte) CHANNEL_INFO;
+            empty[1] = (byte) leavingSlot;
+            acceptResponse(CHANNEL_INFO, empty);
         } else if (operation == Operation.LEAVE_SET || operation == Operation.LEAVE_READ) {
             endLeave(Text.t("text_leave_refused", "The radio refused to remove the channel (error %1$d).", error));
         } else if (operation == Operation.CONTACT_ADD) {

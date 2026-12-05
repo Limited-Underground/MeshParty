@@ -165,6 +165,16 @@ public class MeshCoreChannelJoinTest {
         assertEquals(List.of(new ChannelLink.Leavable(1, "Ops")), protocol.leavableChannels());
     }
 
+    @Test
+    public void aClearedSlotAnsweredAsNotFoundCountsAsRemoved() {
+        protocol.leaveChannel(1, "Ops");
+        protocol.onBytes(new byte[]{0}); // OK
+        protocol.onBytes(new byte[]{1, 2}); // ERR_CODE_NOT_FOUND for the read-back
+        assertEquals("Channel Ops removed from your radio.", radio.notice);
+        assertTrue(protocol.leavableChannels().isEmpty());
+        assertTrue(radio.destinations.stream().noneMatch(d -> d.id().equals("channel:1")));
+    }
+
     private void expect(int command) {
         byte[] last = radio.writes.get(radio.writes.size() - 1);
         assertEquals(command, last[0]);
