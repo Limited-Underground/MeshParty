@@ -2,6 +2,11 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
+## 0.2.7 (version code 18), in progress
+
+- Create a channel and leave a channel, on Meshtastic and MeshCore (D-244). **Create a channel** on a connected radio's card asks for a name, makes a random key on the phone (Meshtastic: 32 bytes, AES-256; MeshCore: a 16-byte secret) and, after you confirm, adds the channel to the first free channel slot with the same write and read-back as joining by code. Once the radio has it, MeshParty offers its QR code to share. **Leave a channel** lists the channels you can remove and removes the one you pick after you confirm: Meshtastic writes that slot as disabled (set_channel, no restart), MeshCore writes it with an empty name and secret (CMD_SET_CHANNEL), and MeshParty reads the slot back. The primary channel (Meshtastic's primary, MeshCore slot 0) is never offered, and the other channels keep their slots. Nothing else on the radio changes.
+- Names are checked before anything is sent: not empty, at most 11 bytes on Meshtastic and 31 on MeshCore, not already used on the radio, and on MeshCore not starting with # (those are public hashtag channels whose key comes from the name).
+
 ## 0.2.6 (version code 17), in progress
 
 Code 16 went to the internal test track on 2026-12-04; its scanner did not read codes on a Galaxy Note20 (I-226), so 0.2.6 ships as code 17.

@@ -24,6 +24,60 @@ public class ChannelLinkTest {
     private static final String PUBLIC_SECRET = "8b3387e9c5cdea6ac9e5edbaa115cd72";
     private static final byte[] KEY16 = ChannelLink.parseHex("00112233445566778899aabbccddeeff");
 
+    /** A Random that hands out the given bytes in turn, to show that an all-zero key is drawn again. */
+    private static java.util.Random fixed(byte[]... draws) {
+        return new java.util.Random() {
+            private int next;
+            @Override public void nextBytes(byte[] bytes) {
+                byte[] draw = draws[Math.min(next++, draws.length - 1)];
+                for (int i = 0; i < bytes.length; i++) bytes[i] = draw[i % draw.length];
+            }
+        };
+    }
+
+    @Test
+    public void createsAChannelWithARandomKeyOfTheNetworksSize() {
+        java.security.SecureRandom random = new java.security.SecureRandom();
+        ChannelLink.Offer meshtastic = ChannelLink.create(ChannelLink.Network.MESHTASTIC, "  Hike  ", random);
+        ChannelLink.Channel created = meshtastic.channels().get(0);
+        assertEquals("name trimmed", "Hike", created.name());
+        assertEquals("AES-256, as the Meshtastic app makes", 32, created.key().length);
+        assertNull("no LoRa settings, so no settings warning", meshtastic.usePreset());
+        // The settings are a plain ChannelSettings with that key and name, readable as a link.
+        ChannelLink.Offer readBack = MeshtasticProtocol.readChannelSet(
+                new MeshtasticProtocol.ProtoWriter().binaryField(1, created.settings()).bytes());
+        assertTrue(readBack.channels().get(0).same("Hike", created.key()));
+
+        ChannelLink.Offer meshcore = ChannelLink.create(ChannelLink.Network.MESHCORE, "Hike", random);
+        assertEquals(16, meshcore.channels().get(0).key().length);
+        assertNull(meshcore.channels().get(0).settings());
+        assertFalse("a new key each time", java.util.Arrays.equals(meshcore.channels().get(0).key(),
+                ChannelLink.create(ChannelLink.Network.MESHCORE, "Hike", random).channels().get(0).key()));
+        byte[] drawn = ChannelLink.create(ChannelLink.Network.MESHCORE, "Hike", fixed(new byte[16], new byte[]{5}))
+                .channels().get(0).key();
+        assertFalse("an all-zero secret marks a free MeshCore slot, so it is drawn again", ChannelLink.allZero(drawn));
+    }
+
+    @Test
+    public void refusesNamesThatDoNotFit() {
+        java.security.SecureRandom random = new java.security.SecureRandom();
+        assertEquals("Enter a name for the channel.", assertThrows(IllegalArgumentException.class,
+                () -> ChannelLink.create(ChannelLink.Network.MESHCORE, "   ", random)).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> ChannelLink.create(ChannelLink.Network.MESHTASTIC, null, random));
+        ChannelLink.create(ChannelLink.Network.MESHTASTIC, "12345678901", random);
+        assertEquals("The name is too long for Meshtastic. Use a shorter name; some letters and emoji take more room than others.",
+                assertThrows(IllegalArgumentException.class,
+                        () -> ChannelLink.create(ChannelLink.Network.MESHTASTIC, "123456789012", random)).getMessage());
+        assertThrows("ž is two bytes", IllegalArgumentException.class,
+                () -> ChannelLink.create(ChannelLink.Network.MESHTASTIC, "žžžžžž", random));
+        ChannelLink.create(ChannelLink.Network.MESHCORE, "1234567890123456789012345678901", random);
+        assertThrows(IllegalArgumentException.class,
+                () -> ChannelLink.create(ChannelLink.Network.MESHCORE, "12345678901234567890123456789012", random));
+        assertThrows("MeshCore hashtag channels take their key from the name", IllegalArgumentException.class,
+                () -> ChannelLink.create(ChannelLink.Network.MESHCORE, "#hike", random));
+        ChannelLink.create(ChannelLink.Network.MESHTASTIC, "#hike", random);
+    }
+
     @Test
     public void readsMeshCoreDocumentationExample() {
         ChannelLink.Offer offer = ChannelLink.parse("meshcore://channel/add?name=Public&secret=" + PUBLIC_SECRET);

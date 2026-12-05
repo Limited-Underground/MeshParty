@@ -10,6 +10,7 @@ final class WhatsNew {
     record Release(String version, int text) {}
 
     static final List<Release> RELEASES = List.of(
+            new Release("0.2.7", R.string.whats_new_0_2_7),
             new Release("0.2.6", R.string.whats_new_0_2_6),
             new Release("0.2.5", R.string.whats_new_0_2_5),
             new Release("0.2.4", R.string.whats_new_0_2_4),

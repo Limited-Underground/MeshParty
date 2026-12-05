@@ -110,6 +110,61 @@ public class MeshCoreChannelJoinTest {
         assertEquals(3, radio.writes.get(1)[0]);
     }
 
+    @Test
+    public void aCreatedChannelGoesToTheFirstFreeSlot() {
+        ChannelLink.Offer created = ChannelLink.create(ChannelLink.Network.MESHCORE, "Camp", new java.security.SecureRandom());
+        assertEquals(List.of(2), protocol.planJoin(created).slots());
+        protocol.joinChannels(created);
+        byte[] set = radio.writes.get(0);
+        assertEquals(32, set[0]);
+        assertEquals(2, set[1]);
+        byte[] secret = new byte[16];
+        System.arraycopy(set, 34, secret, 0, 16);
+        assertArrayEquals("the generated secret is written", created.channels().get(0).key(), secret);
+    }
+
+    @Test
+    public void listsEveryChannelButThePrimaryToLeave() {
+        assertEquals(List.of(new ChannelLink.Leavable(1, "Ops")), protocol.leavableChannels());
+        assertEquals("The primary channel cannot be removed.", assertThrows(IllegalArgumentException.class,
+                () -> protocol.leaveChannel(0, "Public")).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> MeshCoreProtocol.clearChannel(0));
+        assertThrows("an empty slot", IllegalArgumentException.class, () -> protocol.leaveChannel(2, ""));
+        assertThrows("a different name: the channels changed", IllegalArgumentException.class,
+                () -> protocol.leaveChannel(1, "Other"));
+        assertTrue("nothing sent", radio.writes.isEmpty());
+    }
+
+    @Test
+    public void leavesAChannelWithAnEmptyNameAndZeroSecretAndReadsItBack() {
+        protocol.leaveChannel(1, "Ops");
+        byte[] clear = radio.writes.get(0);
+        assertEquals("same size as CMD_SET_CHANNEL for a join", 50, clear.length);
+        assertEquals(32, clear[0]);
+        assertEquals(1, clear[1]);
+        for (int i = 2; i < 50; i++) assertEquals("name and secret all zero", 0, clear[i]);
+        assertThrows("busy while removing", IllegalStateException.class,
+                () -> protocol.joinChannels(ChannelLink.parse(ChannelLink.meshCore("Hike", HIKE))));
+
+        protocol.onBytes(new byte[]{0}); // OK
+        assertArrayEquals(new byte[]{31, 1}, radio.writes.get(1));
+        protocol.onBytes(channelInfo(1, "", new byte[16]));
+        assertEquals("Channel Ops removed from your radio.", radio.notice);
+        assertTrue(radio.destinations.stream().noneMatch(d -> d.id().equals("channel:1")));
+        assertTrue(protocol.leavableChannels().isEmpty());
+        assertEquals("the freed slot is the first free one again", List.of(1),
+                protocol.planJoin(ChannelLink.parse(ChannelLink.meshCore("Hike", HIKE))).slots());
+    }
+
+    @Test
+    public void reportsARefusedRemoval() {
+        protocol.leaveChannel(1, "Ops");
+        protocol.onBytes(new byte[]{1, 6});
+        assertEquals("The radio refused to remove the channel (error 6).", radio.notice);
+        assertEquals("no read-back after a refusal", 1, radio.writes.size());
+        assertEquals(List.of(new ChannelLink.Leavable(1, "Ops")), protocol.leavableChannels());
+    }
+
     private void expect(int command) {
         byte[] last = radio.writes.get(radio.writes.size() - 1);
         assertEquals(command, last[0]);

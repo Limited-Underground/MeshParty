@@ -35,6 +35,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     /** Channel slots on a Meshtastic radio; slot 0 is the primary channel. */
     static final int MAX_CHANNELS = 8;
     private static final int ROLE_SECONDARY = 2;
+    private static final int ROLE_DISABLED = 0;
     private static final int MAX_RETRANSMIT = 5;
     // Leave space for protobuf and public-key encryption overhead on the air.
     private static final int TEXT_LIMIT = 200;
@@ -79,6 +80,12 @@ final class MeshtasticProtocol implements RadioProtocol {
     private final Set<Integer> joinChecks = new HashSet<>();
     /** Channels to write once the radio has sent a session key, by slot. */
     private final Map<Integer, ChannelLink.Channel> joinWrites = new TreeMap<>();
+    /** The channel being removed (0.2.7): its slot, name and key as the user picked it, and the admin requests sent for it. */
+    private JoinStep leaveStep = JoinStep.IDLE;
+    private int leaveSlot = -1;
+    private String leaveName;
+    private byte[] leaveKey;
+    private final Set<Long> leaveRequests = new HashSet<>();
     /** The contact being added (0.2.6) and the admin requests sent for it. */
     private ContactStep contactStep = ContactStep.IDLE;
     private ContactLink.Contact addingContact;
@@ -124,6 +131,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         joinWrites.clear();
         joinRequests.clear();
         joinChecks.clear();
+        clearLeave();
         contactStep = ContactStep.IDLE;
         addingContact = null;
         contactRequests.clear();
@@ -434,6 +442,12 @@ final class MeshtasticProtocol implements RadioProtocol {
             // A successful acknowledgement keeps the id: the reply to a request may follow it.
             if (error == 0) return;
             adminRequests.remove(requestId);
+            if (leaveRequests.remove(requestId)) {
+                failLeave(error == ADMIN_BAD_SESSION_KEY
+                        ? Text.t("text_leave_key_expired", "The radio refused to remove the channel because its session key expired. Try again.")
+                        : Text.t("text_leave_refused_code", "The radio refused to remove the channel (routing code %1$d).", error));
+                return;
+            }
             if (joinRequests.remove(requestId)) {
                 failJoin(error == ADMIN_BAD_SESSION_KEY
                         ? Text.t("text_join_key_expired", "The radio refused the channel because its session key expired. Try again.")
@@ -500,7 +514,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         if (current == null) throw new IllegalStateException(Text.t("text_setup_not_reported", "The radio has not reported its settings yet."));
         String problem = MeshtasticSetup.validate(request, current.regionRules());
         if (problem != null) throw new IllegalArgumentException(problem);
-        if (setupStep == SetupStep.AWAITING_KEY || joinStep != JoinStep.IDLE || contactStep != ContactStep.IDLE) {
+        if (busy()) {
             throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
         }
         setupRequest = request;
@@ -519,6 +533,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         long requestId = data.number(6);
         if (!adminRequests.remove(requestId)) return;
         joinRequests.remove(requestId);
+        leaveRequests.remove(requestId);
         boolean forContact = contactRequests.remove(requestId);
         Proto admin = Proto.parse(data.binary(2));
         if (admin.contains(101)) sessionKey = admin.binary(101);
@@ -541,6 +556,8 @@ final class MeshtasticProtocol implements RadioProtocol {
             int index = (int) channel.number(1);
             if (joinStep == JoinStep.AWAITING_KEY) checkJoinSlot(index);
             else if (joinStep == JoinStep.READBACK) confirmJoin(index);
+            if (index == leaveSlot && leaveStep == JoinStep.AWAITING_KEY) sendLeave();
+            else if (index == leaveSlot && leaveStep == JoinStep.READBACK) confirmLeave();
         }
         if (forContact && contactStep == ContactStep.AWAITING_KEY) sendContactAdd();
     }
@@ -585,7 +602,7 @@ final class MeshtasticProtocol implements RadioProtocol {
      */
     void addContact(ContactLink.Contact contact) {
         checkContact(contact);
-        if (contactStep != ContactStep.IDLE || joinStep != JoinStep.IDLE || setupStep == SetupStep.AWAITING_KEY) {
+        if (busy()) {
             throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
         }
         contactRequests.clear();
@@ -639,6 +656,12 @@ final class MeshtasticProtocol implements RadioProtocol {
         addingContact = null;
         contactRequests.clear();
         contactAddRequest = 0;
+    }
+
+    /** True while a setup change, channel join, channel removal or contact add waits for the radio. */
+    private boolean busy() {
+        return setupStep == SetupStep.AWAITING_KEY || joinStep != JoinStep.IDLE
+                || leaveStep != JoinStep.IDLE || contactStep != ContactStep.IDLE;
     }
 
     private void sendSetupChanges() {
@@ -746,7 +769,7 @@ final class MeshtasticProtocol implements RadioProtocol {
      */
     void joinChannels(ChannelLink.Offer offer) {
         ChannelLink.Plan plan = planJoin(offer);
-        if (joinStep != JoinStep.IDLE || setupStep == SetupStep.AWAITING_KEY || contactStep != ContactStep.IDLE) {
+        if (busy()) {
             throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
         }
         joinWrites.clear();
@@ -846,6 +869,101 @@ final class MeshtasticProtocol implements RadioProtocol {
         joinRequests.clear();
         joinChecks.clear();
         if (events != null) events.notice(reason);
+    }
+
+    /** The channels the user may leave (0.2.7): every secondary channel; never the primary. */
+    List<ChannelLink.Leavable> leavableChannels() {
+        List<ChannelLink.Leavable> leavable = new ArrayList<>();
+        if (!ready) return leavable;
+        channels.forEach((index, channel) -> {
+            if (channel.primary() || index == 0) return;
+            leavable.add(new ChannelLink.Leavable(index, leavableName(index, channel)));
+        });
+        return leavable;
+    }
+
+    /**
+     * Removes one secondary channel (0.2.7). The slot is read first, which brings the session key
+     * and confirms it still holds the channel the user picked; then set_channel writes the slot
+     * as disabled and the slot is read back. The primary channel is never removed, and the other
+     * channels keep their slots. MeshService calls expireLeave() if the radio stops answering.
+     */
+    void leaveChannel(int slot, String name) {
+        if (!ready || link == null) throw new IllegalStateException(Text.t("text_mt_not_connected", "Meshtastic is not connected."));
+        Channel channel = channels.get(slot);
+        if (slot <= 0 || (channel != null && channel.primary())) {
+            throw new IllegalArgumentException(Text.t("text_leave_primary", "The primary channel cannot be removed."));
+        }
+        ChannelLink.Leavable picked = leavableChannels().stream().filter(item -> item.slot() == slot).findFirst().orElse(null);
+        if (channel == null || picked == null || !picked.name().equals(name)) {
+            throw new IllegalArgumentException(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+        }
+        if (busy()) throw new IllegalStateException(Text.t("text_setup_running", "Radio setup is already running."));
+        leaveSlot = slot;
+        leaveName = name;
+        leaveKey = channel.psk();
+        leaveStep = JoinStep.AWAITING_KEY;
+        leaveRequests.add(sendAdmin(new ProtoWriter().varintField(1, slot + 1L).bytes(), true));
+    }
+
+    /** Ends a removal the radio stopped answering. Returns true if one was running. */
+    boolean expireLeave() {
+        if (leaveStep == JoinStep.IDLE) return false;
+        failLeave(Text.t("text_leave_no_answer", "The radio did not answer while removing the channel."));
+        return true;
+    }
+
+    /** set_channel for one secondary slot with role DISABLED and no settings: the firmware clears that slot only. */
+    static byte[] disableChannel(int slot) {
+        if (slot <= 0 || slot >= MAX_CHANNELS) {
+            throw new IllegalArgumentException(Text.t("text_leave_primary", "The primary channel cannot be removed."));
+        }
+        byte[] entry = new ProtoWriter().varintField(1, slot).varintField(3, ROLE_DISABLED).bytes();
+        return new ProtoWriter().binaryField(33, entry).bytes();
+    }
+
+    private void sendLeave() {
+        Channel current = channels.get(leaveSlot);
+        if (current == null || current.primary() || !Arrays.equals(current.psk(), leaveKey)
+                || !leavableName(leaveSlot, current).equals(leaveName)) {
+            failLeave(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+            return;
+        }
+        try {
+            // No begin/commit edit pair, as for a join: commit would restart the radio.
+            leaveRequests.add(sendAdmin(disableChannel(leaveSlot), false));
+            leaveStep = JoinStep.READBACK;
+            leaveRequests.add(sendAdmin(new ProtoWriter().varintField(1, leaveSlot + 1L).bytes(), true));
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            failLeave(Text.t("text_leave_send_failed", "The change could not be sent to the radio."));
+        }
+    }
+
+    private static String leavableName(int index, Channel channel) {
+        return channel.name().trim().isEmpty() ? Text.t("text_channel_number", "Channel %1$d", index) : channel.name();
+    }
+
+    private void confirmLeave() {
+        String name = leaveName;
+        boolean removed = !channels.containsKey(leaveSlot);
+        clearLeave();
+        if (events != null) {
+            events.notice(removed ? Text.t("text_leave_removed", "Channel %1$s removed from your radio.", name)
+                    : Text.t("text_leave_not_removed", "The radio still has the channel %1$s.", name));
+        }
+    }
+
+    private void failLeave(String reason) {
+        clearLeave();
+        if (events != null) events.notice(reason);
+    }
+
+    private void clearLeave() {
+        leaveStep = JoinStep.IDLE;
+        leaveSlot = -1;
+        leaveName = null;
+        leaveKey = null;
+        leaveRequests.clear();
     }
 
     /**

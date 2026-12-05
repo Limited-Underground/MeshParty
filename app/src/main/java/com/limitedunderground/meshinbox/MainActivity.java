@@ -26,6 +26,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -157,6 +158,11 @@ public final class MainActivity extends Activity {
     /** A channel (0.2.5) or contact (0.2.6) link that was scanned or opened from another app, waiting for its radio. */
     private String pendingLink;
     private boolean pendingLinkAnnounced;
+    /** A channel the user just created (0.2.7): offered for sharing once the radio has it, until the deadline. */
+    private record CreatedChannel(Network network, ChannelLink.Channel channel, long deadline) {}
+    private CreatedChannel createdChannel;
+    /** Longer than a Meshtastic join may wait (20 s) or two MeshCore commands may take (2 × 8 s). */
+    private static final long CREATED_SHARE_WAIT_MS = 30_000;
     private final EnumSet<Network> allNodes = EnumSet.noneOf(Network.class);
     private Screen screen = Screen.MESSAGES;
     private String filter;
@@ -713,6 +719,14 @@ public final class MainActivity extends Activity {
                 addEqual(channelRow, share, 0);
                 addEqual(channelRow, join, 6);
                 card.addView(channelRow, withTop(4));
+                LinearLayout manageRow = horizontal();
+                Button create = button(getString(R.string.channel_create), tint, ink);
+                create.setOnClickListener(view -> showChannelCreate(network));
+                Button leave = button(getString(R.string.channel_leave), tint, ink);
+                leave.setOnClickListener(view -> showChannelLeave(network));
+                addEqual(manageRow, create, 0);
+                addEqual(manageRow, leave, 6);
+                card.addView(manageRow, withTop(4));
                 LinearLayout contactRow = horizontal();
                 Button shareContact = button(getString(R.string.contact_share), tint, ink);
                 shareContact.setOnClickListener(view -> showContactShare(network));
@@ -1265,6 +1279,114 @@ public final class MainActivity extends Activity {
     }
 
 
+    /** Asks for a name for a new channel (0.2.7); the key is made at random. */
+    void showChannelCreate(Network network) {
+        LinearLayout body = vertical();
+        padding(body, 20, 4, 20, 0);
+        TextView help = new TextView(this);
+        help.setText(R.string.channel_create_help);
+        help.setTextSize(14);
+        body.addView(help);
+        EditText input = new EditText(this);
+        input.setHint(R.string.channel_create_hint);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        body.addView(input, withTop(8));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_create)
+                .setView(body)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.channel_join_next, null)
+                .create();
+        dialog.setOnShowListener(shown -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            ChannelLink.Offer offer;
+            try {
+                if (service == null) throw new IllegalStateException(getString(R.string.service_starting));
+                offer = service.newChannel(network, input.getText().toString());
+            } catch (IllegalArgumentException | IllegalStateException problem) {
+                input.setError(problem.getMessage());
+                return;
+            }
+            dialog.dismiss();
+            confirmChannelCreate(network, offer);
+        }));
+        dialog.show();
+    }
+
+    /** Shows what creating would do and writes the channel on the user's OK. */
+    void confirmChannelCreate(Network network, ChannelLink.Offer offer) {
+        ChannelLink.Channel channel = offer.channels().get(0);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_create)
+                .setMessage(getString(R.string.channel_create_confirm, channel.name(), network.label()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.channel_create_button, (dialog, which) -> {
+                    String problem = service == null ? getString(R.string.service_starting) : service.joinChannel(offer);
+                    if (problem != null) {
+                        notifyUser(problem);
+                    } else {
+                        createdChannel = new CreatedChannel(network, channel, SystemClock.elapsedRealtime() + CREATED_SHARE_WAIT_MS);
+                    }
+                    refresh();
+                })
+                .show();
+    }
+
+    /** Once the radio reports the channel the user just created, offers to share it (0.2.7). */
+    private void offerCreatedChannel() {
+        CreatedChannel created = createdChannel;
+        if (created == null || service == null || isFinishing()) return;
+        if (SystemClock.elapsedRealtime() > created.deadline()) {
+            createdChannel = null;
+            return;
+        }
+        for (ChannelLink.Share share : service.channelShares(created.network())) {
+            ChannelLink.Channel stored;
+            try {
+                stored = ChannelLink.parse(share.link()).channels().get(0);
+            } catch (IllegalArgumentException unreadable) {
+                continue;
+            }
+            if (!stored.same(created.channel().name(), created.channel().key())) continue;
+            createdChannel = null;
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.channel_create)
+                    .setMessage(getString(R.string.channel_created_share, share.label()))
+                    .setNegativeButton(R.string.channel_created_later, null)
+                    .setPositiveButton(R.string.channel_share, (dialog, which) -> showChannelCode(share))
+                    .show();
+            return;
+        }
+    }
+
+    /** Lists the channels the user may remove, never the primary, and removes the one picked after a confirm (0.2.7). */
+    private void showChannelLeave(Network network) {
+        List<ChannelLink.Leavable> channels = service == null ? List.of() : service.leavableChannels(network);
+        if (channels.isEmpty()) {
+            notifyUser(getString(R.string.channel_leave_none));
+            return;
+        }
+        String[] names = channels.stream().map(ChannelLink.Leavable::name).toArray(String[]::new);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_leave_choose)
+                .setItems(names, (dialog, which) -> confirmChannelLeave(network, channels.get(which)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    void confirmChannelLeave(Network network, ChannelLink.Leavable channel) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.channel_leave)
+                .setMessage(getString(R.string.channel_leave_confirm, channel.name(), network.label()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.channel_leave_button, (dialog, which) -> {
+                    String problem = service == null ? getString(R.string.service_starting) : service.leaveChannel(network, channel);
+                    if (problem != null) notifyUser(problem);
+                    refresh();
+                })
+                .show();
+    }
+
     private void showRadioSetup() {
         if (setupDialog != null || service == null) return;
         MeshtasticSetup.Current setup = service.meshtasticSetup();
@@ -1749,6 +1871,7 @@ public final class MainActivity extends Activity {
             renderRadioCards();
         }
         handlePendingLink();
+        offerCreatedChannel();
     }
 
     private RadioState radioState(Network network) {
