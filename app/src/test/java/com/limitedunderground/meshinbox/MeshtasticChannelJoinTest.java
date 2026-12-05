@@ -170,6 +170,100 @@ public class MeshtasticChannelJoinTest {
         assertEquals("Your radio has no free channel slot. Remove a channel in the Meshtastic app first.", full.getMessage());
     }
 
+    @Test
+    public void aCreatedChannelIsWrittenAsASecondaryInTheFirstFreeSlot() throws Exception {
+        receive(channelFrame(2, ChannelLinkTest.settings("Hike", HIKE_KEY), 2));
+        ChannelLink.Offer created = ChannelLink.create(ChannelLink.Network.MESHTASTIC, "Camp", new java.security.SecureRandom());
+        ChannelLink.Plan plan = protocol.planJoin(created);
+        assertEquals("slot 1 and 2 are taken", List.of(3), plan.slots());
+        assertNull(plan.warning());
+        protocol.joinChannels(created);
+        receive(adminReply(radio.writes.get(0), new ProtoWriter()
+                .binaryField(2, channel(3, null, 0)).binaryField(101, SESSION).bytes()));
+        Proto written = admin(radio.writes.get(1)).message(33);
+        assertEquals(3, written.number(1));
+        assertEquals("secondary", 2, written.number(3));
+        Proto settings = written.message(2);
+        assertEquals("Camp", settings.string(3));
+        assertArrayEquals(created.channels().get(0).key(), settings.binary(2));
+    }
+
+    @Test
+    public void listsEverySecondaryButNeverThePrimaryToLeave() throws Exception {
+        receive(channelFrame(4, ChannelLinkTest.settings("", new byte[0]), 2));
+        assertEquals(List.of(new ChannelLink.Leavable(1, "Ops"), new ChannelLink.Leavable(4, "Channel 4")),
+                protocol.leavableChannels());
+        assertEquals("The primary channel cannot be removed.", assertThrows(IllegalArgumentException.class,
+                () -> protocol.leaveChannel(0, "LongFast")).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> MeshtasticProtocol.disableChannel(0));
+        assertThrows(IllegalArgumentException.class, () -> MeshtasticProtocol.disableChannel(MeshtasticProtocol.MAX_CHANNELS));
+        assertThrows("an empty slot", IllegalArgumentException.class, () -> protocol.leaveChannel(2, "Channel 2"));
+        assertTrue("nothing sent", radio.writes.isEmpty());
+    }
+
+    @Test
+    public void leavesAChannelByDisablingItsSlotOnly() throws Exception {
+        protocol.leaveChannel(1, "Ops");
+        assertEquals("reads slot 1 first for the session key", 2, admin(radio.writes.get(0)).number(1));
+        assertThrows("busy while removing", IllegalStateException.class,
+                () -> protocol.joinChannels(offer(null, "Hike", HIKE_KEY)));
+        receive(adminReply(radio.writes.get(0), new ProtoWriter()
+                .binaryField(2, channel(1, ChannelLinkTest.settings("Ops", OPS_KEY), 2)).binaryField(101, SESSION).bytes()));
+        assertEquals("no begin/commit pair, which would restart the radio", 3, radio.writes.size());
+        Proto set = admin(radio.writes.get(1));
+        assertArrayEquals("session key carried", SESSION, set.binary(101));
+        Proto written = set.message(33);
+        assertEquals(1, written.number(1));
+        assertEquals("disabled", 0, written.number(3));
+        assertTrue("no settings", !written.contains(2));
+        assertArrayEquals(new ProtoWriter().binaryField(33, new ProtoWriter().varintField(1, 1).varintField(3, 0).bytes()).bytes(),
+                MeshtasticProtocol.disableChannel(1));
+        assertEquals("reads slot 1 back", 2, admin(radio.writes.get(2)).number(1));
+
+        receive(adminReply(radio.writes.get(2), new ProtoWriter().binaryField(2, channel(1, null, 0)).bytes()));
+        assertEquals("Channel Ops removed from your radio.", radio.notice);
+        assertTrue(radio.destinations.stream().noneMatch(d -> d.id().equals("channel:1")));
+        assertTrue(radio.destinations.stream().anyMatch(d -> d.id().equals("channel:0")));
+        assertTrue(protocol.leavableChannels().isEmpty());
+    }
+
+    @Test
+    public void stopsALeaveWhenTheSlotChanged() throws Exception {
+        protocol.leaveChannel(1, "Ops");
+        // Another app put a different channel in slot 1 since MeshParty connected.
+        receive(adminReply(radio.writes.get(0), new ProtoWriter()
+                .binaryField(2, channel(1, ChannelLinkTest.settings("Ops", HIKE_KEY), 2)).bytes()));
+        assertEquals("The channels on your radio changed. Try again.", radio.notice);
+        assertEquals("nothing written", 1, radio.writes.size());
+    }
+
+    @Test
+    public void aLeaveTheRadioNeverAnswersEnds() {
+        long first = protocol.leaveChannel(1, "Ops");
+        assertTrue(protocol.expireLeave(first));
+        assertEquals("The radio did not answer while removing the channel.", radio.notice);
+        assertTrue(!protocol.expireLeave(first));
+        long second = protocol.leaveChannel(1, "Ops");
+        assertTrue("an earlier removal's timer does not end a later one", !protocol.expireLeave(first));
+        assertTrue(protocol.expireLeave(second));
+    }
+
+    @Test
+    public void aLateRoutingErrorAfterALeaveIsIgnored() throws Exception {
+        protocol.leaveChannel(1, "Ops");
+        receive(adminReply(radio.writes.get(0), new ProtoWriter()
+                .binaryField(2, channel(1, ChannelLinkTest.settings("Ops", OPS_KEY), 2)).binaryField(101, SESSION).bytes()));
+        receive(adminReply(radio.writes.get(2), new ProtoWriter().binaryField(2, channel(1, null, 0)).bytes()));
+        assertEquals("Channel Ops removed from your radio.", radio.notice);
+        long setId = packet(radio.writes.get(1)).number(6);
+        byte[] data = new ProtoWriter().varintField(1, 5).binaryField(2, new ProtoWriter().varintField(3, 4).bytes())
+                .fixed32Field(6, setId).bytes();
+        receive(new ProtoWriter().binaryField(2, new ProtoWriter().fixed32Field(1, OWN).fixed32Field(2, OWN)
+                .binaryField(4, data).bytes()).bytes());
+        assertEquals("not reported as a setup failure", "Channel Ops removed from your radio.", radio.notice);
+        assertNull(radio.setupFailure);
+    }
+
     private static ChannelLink.Offer offer(byte[] lora, Object... nameAndKey) {
         ProtoWriter set = new ProtoWriter();
         for (int i = 0; i < nameAndKey.length; i += 2) {
@@ -220,7 +314,9 @@ public class MeshtasticChannelJoinTest {
         List<RadioProtocol.Destination> destinations = List.of();
         boolean ready;
         String notice;
+        String setupFailure;
 
+        @Override public void setupFailed(String information) { setupFailure = information; }
         @Override public void write(byte[] frame) { writes.add(frame); }
         @Override public void read() { }
         @Override public void ready() { ready = true; }

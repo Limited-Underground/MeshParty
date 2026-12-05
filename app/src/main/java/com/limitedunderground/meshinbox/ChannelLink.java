@@ -47,7 +47,38 @@ final class ChannelLink {
     /** What joining would do: the channels to add, the free slots they go to, and an optional warning. */
     record Plan(List<Channel> add, List<Integer> slots, String warning) {}
 
+    /** A channel the user may leave (0.2.7): its slot and name. The primary channel is never one. */
+    record Leavable(int slot, String name) {}
+
+    /** Meshtastic's own "random" key for a new channel is AES-256: 32 bytes. */
+    static final int MESHTASTIC_NEW_KEY_BYTES = 32;
+
     private ChannelLink() {}
+
+    /**
+     * A new channel (0.2.7) with the user's name and a random key, as an offer the join flow can
+     * add to a free slot. Meshtastic gets a 32-byte key, MeshCore a 16-byte secret. Throws
+     * IllegalArgumentException with a message for the user when the name does not fit.
+     */
+    static Offer create(Network network, String name, java.util.Random random) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty() || trimmed.indexOf('\0') >= 0) throw newNameEmpty();
+        int limit = network == Network.MESHTASTIC ? MESHTASTIC_NAME_BYTES : MESHCORE_NAME_BYTES;
+        if (trimmed.getBytes(StandardCharsets.UTF_8).length > limit) {
+            throw newNameTooLong(network == Network.MESHTASTIC ? "Meshtastic" : "MeshCore");
+        }
+        // In MeshCore a name starting with # is a public hashtag channel whose key comes from the name.
+        if (network == Network.MESHCORE && trimmed.startsWith("#")) throw newNameHashtag();
+        byte[] key = new byte[network == Network.MESHTASTIC ? MESHTASTIC_NEW_KEY_BYTES : MESHCORE_SECRET_BYTES];
+        do {
+            random.nextBytes(key);
+        } while (allZero(key));
+        byte[] settings = network == Network.MESHTASTIC
+                ? new MeshtasticProtocol.ProtoWriter().binaryField(2, key)
+                        .binaryField(3, trimmed.getBytes(StandardCharsets.UTF_8)).bytes()
+                : null;
+        return new Offer(network, List.of(new Channel(trimmed, key, settings)), null, null, null);
+    }
 
     /** Reads a scanned or pasted link. Throws IllegalArgumentException with a message for the user. */
     static Offer parse(String text) {
@@ -191,6 +222,19 @@ final class ChannelLink {
 
     static IllegalArgumentException badName() {
         return new IllegalArgumentException(Text.t("text_channel_name_invalid", "The channel name in this code is empty or too long."));
+    }
+
+    static IllegalArgumentException newNameEmpty() {
+        return new IllegalArgumentException(Text.t("text_create_name_empty", "Enter a name for the channel."));
+    }
+
+    /** Meshtastic allows 11 bytes and MeshCore 31; letters outside ASCII take two or more. */
+    static IllegalArgumentException newNameTooLong(String network) {
+        return new IllegalArgumentException(Text.t("text_create_name_long", "The name is too long for %1$s. Use a shorter name; some letters and emoji take more room than others.", network));
+    }
+
+    static IllegalArgumentException newNameHashtag() {
+        return new IllegalArgumentException(Text.t("text_create_name_hashtag", "In MeshCore, names starting with # are public hashtag channels. Choose a name without #."));
     }
 
     static IllegalArgumentException badKey() {

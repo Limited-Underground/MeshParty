@@ -167,6 +167,13 @@ final class ChatModeration {
         return true;
     }
 
+    /** Drops the mute for a channel slot the user is leaving (0.2.7). Returns true if there was one. */
+    boolean forgetChannel(Network network, String radioAddress, String id) {
+        if (muted.remove(new ChannelKey(network, radioAddress, id)) == null) return false;
+        saveMuted();
+        return true;
+    }
+
     boolean unmute(MutedChannel channel) {
         ChannelKey key = new ChannelKey(channel.network(), channel.radioAddress(), channel.id());
         if (!muted.remove(key, channel)) return false;

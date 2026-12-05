@@ -118,6 +118,19 @@ public class LanguageLayoutTest {
     }
 
     @Test
+    public void createAndLeaveWindowsFit() {
+        // 0.2.7: the Create a channel window and both confirmations, with the longest names each network allows.
+        activity.showChannelCreate(MeshService.Network.MESHCORE);
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "create a channel");
+        activity.confirmChannelCreate(MeshService.Network.MESHTASTIC, ChannelLink.create(ChannelLink.Network.MESHTASTIC,
+                "Hike Club 7", new java.security.SecureRandom()));
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "confirm create");
+        activity.confirmChannelLeave(MeshService.Network.MESHCORE,
+                new ChannelLink.Leavable(3, "Weekend hikers, Velebit 2026"));
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "confirm leave");
+    }
+
+    @Test
     public void contactWindowsFit() {
         // 0.2.6 contact QR: the Add a contact window and a contact's code.
         activity.showContactAdd();

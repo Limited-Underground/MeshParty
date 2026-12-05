@@ -26,6 +26,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -124,6 +125,8 @@ public final class MeshService extends Service {
 
     private final LocalBinder binder = new LocalBinder();
     private final Handler main = new Handler(Looper.getMainLooper());
+    /** Keys for channels the user creates (0.2.7). */
+    private final SecureRandom random = new SecureRandom();
     private final EnumMap<Network, Session> sessions = new EnumMap<>(Network.class);
     private final ArrayList<Message> history = new ArrayList<>();
     private final Set<Runnable> listeners = new LinkedHashSet<>();
@@ -581,6 +584,61 @@ public final class MeshService extends Service {
         } catch (IllegalArgumentException | IllegalStateException error) {
             session.notice = previous;
             return error.getMessage() == null ? Text.t("text_join_send_failed", "The channel could not be sent to the radio.") : error.getMessage();
+        }
+        publish();
+        return null;
+    }
+
+    /**
+     * A new channel for the connected radio (0.2.7): the user's name and a random key, ready for
+     * planChannelJoin and joinChannel. Nothing is sent. Throws IllegalArgumentException or
+     * IllegalStateException with a message for the user.
+     */
+    public ChannelLink.Offer newChannel(Network network, String name) {
+        ChannelLink.Network kind = network == Network.MESHTASTIC ? ChannelLink.Network.MESHTASTIC : ChannelLink.Network.MESHCORE;
+        ChannelLink.Offer offer = ChannelLink.create(kind, name, random);
+        String chosen = offer.channels().get(0).name();
+        for (ChannelLink.Share share : channelShares(network)) {
+            if (share.label().equalsIgnoreCase(chosen)) {
+                throw new IllegalArgumentException(Text.t("text_create_name_used", "Your radio already has a channel called %1$s. Choose another name.", share.label()));
+            }
+        }
+        planChannelJoin(offer);
+        return offer;
+    }
+
+    /** The channels the user may leave (0.2.7); never the primary. Empty when the radio is not ready. */
+    public List<ChannelLink.Leavable> leavableChannels(Network network) {
+        Session session = sessions.get(network);
+        if (!session.ready) return List.of();
+        if (session.protocol instanceof MeshtasticProtocol meshtastic) return meshtastic.leavableChannels();
+        if (session.protocol instanceof MeshCoreProtocol meshcore) return meshcore.leavableChannels();
+        return List.of();
+    }
+
+    /** Removes the channel from the radio. Returns a problem, or null once started; the result shows as the radio's notice. */
+    public String leaveChannel(Network network, ChannelLink.Leavable channel) {
+        Session session = sessions.get(network);
+        if (!session.ready) {
+            return network == Network.MESHTASTIC ? Text.t("text_connect_meshtastic_first", "Connect the Meshtastic radio first.")
+                    : Text.t("text_connect_meshcore_first", "Connect the MeshCore radio first.");
+        }
+        String previous = session.notice;
+        session.notice = Text.t("text_leave_sending", "Removing the channel from your radio…");
+        try {
+            if (session.protocol instanceof MeshtasticProtocol meshtastic) {
+                long generation = meshtastic.leaveChannel(channel.slot(), channel.name());
+                main.postDelayed(() -> {
+                    if (session.protocol == meshtastic) meshtastic.expireLeave(generation);
+                }, JOIN_CONFIRM_TIMEOUT_MS);
+            } else if (session.protocol instanceof MeshCoreProtocol meshcore) {
+                meshcore.leaveChannel(channel.slot(), channel.name());
+                // A MeshCore mute is kept by slot; it must not carry over to a channel added there later.
+                moderation.forgetChannel(network, session.address, "channel:" + channel.slot());
+            }
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            session.notice = previous;
+            return error.getMessage() == null ? Text.t("text_leave_send_failed", "The change could not be sent to the radio.") : error.getMessage();
         }
         publish();
         return null;
