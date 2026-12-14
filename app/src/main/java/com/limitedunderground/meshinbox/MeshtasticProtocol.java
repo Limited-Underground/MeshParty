@@ -948,9 +948,11 @@ final class MeshtasticProtocol implements RadioProtocol {
 
     private void confirmLeave() {
         String name = leaveName;
-        boolean removed = !channels.containsKey(leaveSlot);
+        int slot = leaveSlot;
+        boolean removed = !channels.containsKey(slot);
         clearLeave();
         if (events != null) {
+            if (removed) events.channelRemoved(channelId(slot));
             events.notice(removed ? Text.t("text_leave_removed", "Channel %1$s removed from your radio.", name)
                     : Text.t("text_leave_not_removed", "The radio still has the channel %1$s.", name));
         }

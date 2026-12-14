@@ -77,7 +77,8 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final long MAX_ACK_WAIT_MS = 120_000;
 
     private enum Operation { START, DEVICE, CONTACTS, CHANNEL, DRAIN, BATTERY, SEND_DIRECT, SEND_CHANNEL,
-        SETUP_RADIO, SETUP_NAME, SETUP_ADVERT, SETUP_READ, JOIN_SET, JOIN_READ, LEAVE_SET, LEAVE_READ, CONTACT_ADD }
+        SETUP_RADIO, SETUP_NAME, SETUP_ADVERT, SETUP_READ, JOIN_CHECK, JOIN_SET, JOIN_READ,
+        LEAVE_CHECK, LEAVE_SET, LEAVE_READ, CONTACT_ADD }
 
     private record SetupStep(Operation operation, byte[] frame) {}
 
@@ -93,10 +94,13 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private final Map<Integer, byte[]> channelSecrets = new HashMap<>();
     /** Slots with no name and an all-zero secret, which a joined channel may take. */
     private final TreeSet<Integer> freeSlots = new TreeSet<>();
+    /** The channel being added and the slot it goes to. */
     private String joining;
-    /** The channel being removed (0.2.7) and its slot. */
+    private int joiningSlot = -1;
+    /** The channel being removed (0.2.7): its name, slot and secret as the user picked it. */
     private String leaving;
     private int leavingSlot = -1;
+    private byte[] leavingSecret;
     /** The contact frame being added (0.2.6); recorded here once the radio says OK. */
     private byte[] addingContact;
     private final Map<String, Contact> contacts = new LinkedHashMap<>();
@@ -167,8 +171,10 @@ public final class MeshCoreProtocol implements RadioProtocol {
         channelSecrets.clear();
         freeSlots.clear();
         joining = null;
+        joiningSlot = -1;
         leaving = null;
         leavingSlot = -1;
+        leavingSecret = null;
         addingContact = null;
         contacts.clear();
         nodes.clear();
@@ -356,17 +362,30 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 if (events != null) events.setupChanged();
                 runWork();
             }
+            case JOIN_CHECK -> {
+                if (code != CHANNEL_INFO || frame.length < CHANNEL_INFO_BYTES || unsigned(frame[1]) != joiningSlot) return;
+                readChannel(frame);
+                if (!freeSlots.contains(joiningSlot)) {
+                    // Something took the slot since the channels were last read: write nothing.
+                    publishDestinations();
+                    endJoin(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+                    return;
+                }
+                finishCommand();
+                runWork();
+            }
             case JOIN_SET -> {
                 if (code != OK) return;
                 finishCommand();
                 runWork();
             }
             case JOIN_READ -> {
-                if (code != CHANNEL_INFO || frame.length < CHANNEL_INFO_BYTES) return;
+                if (code != CHANNEL_INFO || frame.length < CHANNEL_INFO_BYTES || unsigned(frame[1]) != joiningSlot) return;
                 int slot = readChannel(frame);
                 finishCommand();
                 String name = joining;
                 joining = null;
+                joiningSlot = -1;
                 publishDestinations();
                 Destination added = channels.get(slot);
                 if (events != null) {
@@ -374,6 +393,20 @@ public final class MeshCoreProtocol implements RadioProtocol {
                             ? Text.t("text_join_added", "Channel %1$s added to your radio.", name)
                             : Text.t("text_join_not_kept", "The radio did not keep the channel %1$s.", name));
                 }
+                runWork();
+            }
+            case LEAVE_CHECK -> {
+                if (code != CHANNEL_INFO || frame.length < CHANNEL_INFO_BYTES || unsigned(frame[1]) != leavingSlot) return;
+                readChannel(frame);
+                Destination current = channels.get(leavingSlot);
+                if (current == null || !current.label().equals(leaving)
+                        || !java.util.Arrays.equals(channelSecrets.get(leavingSlot), leavingSecret)) {
+                    // The slot no longer holds the channel the user picked: write nothing.
+                    publishDestinations();
+                    endLeave(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+                    return;
+                }
+                finishCommand();
                 runWork();
             }
             case LEAVE_SET -> {
@@ -389,9 +422,12 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 int slot = leavingSlot;
                 leaving = null;
                 leavingSlot = -1;
+                leavingSecret = null;
                 publishDestinations();
+                boolean removed = !channels.containsKey(slot);
                 if (events != null) {
-                    events.notice(!channels.containsKey(slot)
+                    if (removed) events.channelRemoved("channel:" + slot);
+                    events.notice(removed
                             ? Text.t("text_leave_removed", "Channel %1$s removed from your radio.", name)
                             : Text.t("text_leave_not_removed", "The radio still has the channel %1$s.", name));
                 }
@@ -485,7 +521,11 @@ public final class MeshCoreProtocol implements RadioProtocol {
         return new ChannelLink.Plan(List.of(offered), List.of(freeSlots.first()), null);
     }
 
-    /** Writes the channel to the first free slot (CMD_SET_CHANNEL), then reads that slot back. */
+    /**
+     * Writes the channel to the first free slot (CMD_SET_CHANNEL), then reads that slot back. The
+     * free slot comes from the channels read earlier, so the slot is read again first and the join
+     * stops, with nothing written, if another app has put a channel there since.
+     */
     void joinChannels(ChannelLink.Offer offer) {
         ChannelLink.Plan plan = planJoin(offer);
         if (joining != null || leaving != null || addingContact != null || !setupSteps.isEmpty() || isSetup(operation) || queuedSend != null) {
@@ -493,9 +533,12 @@ public final class MeshCoreProtocol implements RadioProtocol {
         }
         ChannelLink.Channel channel = plan.add().get(0);
         int slot = plan.slots().get(0);
-        setupSteps.add(new SetupStep(Operation.JOIN_SET, setChannel(slot, channel.name(), channel.key())));
+        byte[] set = setChannel(slot, channel.name(), channel.key());
+        setupSteps.add(new SetupStep(Operation.JOIN_CHECK, new byte[] { GET_CHANNEL, (byte) slot }));
+        setupSteps.add(new SetupStep(Operation.JOIN_SET, set));
         setupSteps.add(new SetupStep(Operation.JOIN_READ, new byte[] { GET_CHANNEL, (byte) slot }));
         joining = channel.name();
+        joiningSlot = slot;
         runWork();
     }
 
@@ -511,7 +554,9 @@ public final class MeshCoreProtocol implements RadioProtocol {
 
     /**
      * Removes one channel (0.2.7): CMD_SET_CHANNEL with an empty name and an all-zero secret, as
-     * the MeshCore app does, then reads the slot back. Slot 0 is never removed. Nothing else changes.
+     * the MeshCore app does, then reads the slot back. The slot is read first, and the removal
+     * stops, with nothing written, unless it still holds the channel the user picked.
+     * Slot 0 is never removed. Nothing else changes.
      */
     void leaveChannel(int slot, String name) {
         if (!ready || link == null) throw new IllegalStateException(Text.t("text_mc_connecting", "The MeshCore radio is still connecting."));
@@ -523,10 +568,13 @@ public final class MeshCoreProtocol implements RadioProtocol {
         if (joining != null || leaving != null || addingContact != null || !setupSteps.isEmpty() || isSetup(operation) || queuedSend != null) {
             throw new IllegalStateException(Text.t("text_mc_busy", "MeshCore is still processing a message. Try again shortly."));
         }
-        setupSteps.add(new SetupStep(Operation.LEAVE_SET, clearChannel(slot)));
+        byte[] clear = clearChannel(slot);
+        setupSteps.add(new SetupStep(Operation.LEAVE_CHECK, new byte[] { GET_CHANNEL, (byte) slot }));
+        setupSteps.add(new SetupStep(Operation.LEAVE_SET, clear));
         setupSteps.add(new SetupStep(Operation.LEAVE_READ, new byte[] { GET_CHANNEL, (byte) slot }));
         leaving = name;
         leavingSlot = slot;
+        leavingSecret = channelSecrets.get(slot);
         runWork();
     }
 
@@ -625,6 +673,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         setupSteps.removeIf(step -> step.operation() == Operation.LEAVE_SET || step.operation() == Operation.LEAVE_READ);
         leaving = null;
         leavingSlot = -1;
+        leavingSecret = null;
         finishCommand();
         if (events != null) events.notice(reason);
         runWork();
@@ -633,6 +682,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private void endJoin(String reason) {
         setupSteps.removeIf(step -> step.operation() == Operation.JOIN_SET || step.operation() == Operation.JOIN_READ);
         joining = null;
+        joiningSlot = -1;
         finishCommand();
         if (events != null) events.notice(reason);
         runWork();
@@ -887,15 +937,16 @@ public final class MeshCoreProtocol implements RadioProtocol {
                     : Text.t("text_mc_radio_refused", "The radio refused these radio settings (error 6)."));
         } else if (isSetup(operation)) {
             setupFailed(Text.t("text_setup_command_refused", "The radio refused the %1$s command (error %2$d).", operationLabel(), error));
-        } else if (operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
+        } else if (operation == Operation.JOIN_CHECK || operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
             endJoin(Text.t("text_join_refused", "The radio refused the channel (error %1$d).", error));
-        } else if (operation == Operation.LEAVE_READ && error == NOT_FOUND) {
-            // Some firmware answers a cleared slot as not found: the channel is gone.
+        } else if ((operation == Operation.LEAVE_CHECK || operation == Operation.LEAVE_READ) && error == NOT_FOUND) {
+            // Some firmware answers a cleared slot as not found: the channel is gone. Before the
+            // write that means the channels changed; after it, that the removal worked.
             byte[] empty = new byte[CHANNEL_INFO_BYTES];
             empty[0] = (byte) CHANNEL_INFO;
             empty[1] = (byte) leavingSlot;
             acceptResponse(CHANNEL_INFO, empty);
-        } else if (operation == Operation.LEAVE_SET || operation == Operation.LEAVE_READ) {
+        } else if (operation == Operation.LEAVE_CHECK || operation == Operation.LEAVE_SET || operation == Operation.LEAVE_READ) {
             endLeave(Text.t("text_leave_refused", "The radio refused to remove the channel (error %1$d).", error));
         } else if (operation == Operation.CONTACT_ADD) {
             endContactAdd(error == TABLE_FULL
@@ -945,11 +996,11 @@ public final class MeshCoreProtocol implements RadioProtocol {
             setupFailed(Text.t("text_setup_no_answer", "The radio did not answer the %1$s command.", operationLabel()));
             return;
         }
-        if (operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
+        if (operation == Operation.JOIN_CHECK || operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
             endJoin(Text.t("text_join_no_answer", "The radio did not answer while adding the channel."));
             return;
         }
-        if (operation == Operation.LEAVE_SET || operation == Operation.LEAVE_READ) {
+        if (operation == Operation.LEAVE_CHECK || operation == Operation.LEAVE_SET || operation == Operation.LEAVE_READ) {
             endLeave(Text.t("text_leave_no_answer", "The radio did not answer while removing the channel."));
             return;
         }
@@ -978,8 +1029,8 @@ public final class MeshCoreProtocol implements RadioProtocol {
             case SETUP_NAME -> Text.t("text_mc_op_name", "name");
             case SETUP_ADVERT -> Text.t("text_mc_op_advert", "advert");
             case SETUP_READ -> Text.t("text_mc_op_read", "settings read-back");
-            case JOIN_SET, JOIN_READ -> Text.t("text_mc_op_join", "add channel");
-            case LEAVE_SET, LEAVE_READ -> Text.t("text_mc_op_leave", "remove channel");
+            case JOIN_CHECK, JOIN_SET, JOIN_READ -> Text.t("text_mc_op_join", "add channel");
+            case LEAVE_CHECK, LEAVE_SET, LEAVE_READ -> Text.t("text_mc_op_leave", "remove channel");
             case CONTACT_ADD -> Text.t("text_mc_op_contact", "add contact");
         };
     }

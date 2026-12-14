@@ -67,6 +67,8 @@ public interface RadioProtocol {
         default void delivery(long sendId, int state) {}
         /** The radio reported its battery, power, airtime, uptime or storage. */
         default void health(Health health) {}
+        /** The radio confirmed, by a read-back, that the channel with this destination ID was removed from it. */
+        default void channelRemoved(String channelId) {}
         /** The nodes this radio knows about, replacing the previous list. */
         default void nodes(List<Node> nodes) {}
         /** The radio reported new setup values (region, preset or names). */

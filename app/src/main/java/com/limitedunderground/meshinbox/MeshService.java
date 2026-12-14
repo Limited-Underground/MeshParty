@@ -403,8 +403,9 @@ public final class MeshService extends Service {
         Message sent = appendMessage(network, current, null, "You", body, System.currentTimeMillis(), true, address,
                 RadioProtocol.SENDING);
         if (sent != null) {
-            session.deliveries.put(sendId, sent.id());
-            main.postDelayed(() -> deliveryTimedOut(session, sendId), DELIVERY_TIMEOUT_MS);
+            long messageId = sent.id();
+            session.deliveries.put(sendId, messageId);
+            main.postDelayed(() -> deliveryTimedOut(session, sendId, messageId), DELIVERY_TIMEOUT_MS);
         }
         return null;
     }
@@ -464,9 +465,18 @@ public final class MeshService extends Service {
         }
     }
 
-    private void deliveryTimedOut(Session session, long sendId) {
-        Long messageId = session.deliveries.remove(sendId);
-        if (messageId != null) settleDelivery(messageId);
+    private void deliveryTimedOut(Session session, long sendId, long messageId) {
+        if (expireDelivery(session.deliveries, sendId, messageId)) settleDelivery(messageId);
+    }
+
+    /**
+     * Ends the wait for one send when its time limit runs out. A radio's send IDs start again
+     * after a reconnect (MeshCore counts from 1), so the timer names the message it was started
+     * for and leaves a later message that got the same send ID alone. Returns true if that
+     * message was still waiting.
+     */
+    static boolean expireDelivery(Map<Long, Long> deliveries, long sendId, long messageId) {
+        return deliveries.remove(sendId, messageId);
     }
 
     /** The Meshtastic radio's setup values, or null when it is not connected and synced. */
@@ -633,8 +643,6 @@ public final class MeshService extends Service {
                 }, JOIN_CONFIRM_TIMEOUT_MS);
             } else if (session.protocol instanceof MeshCoreProtocol meshcore) {
                 meshcore.leaveChannel(channel.slot(), channel.name());
-                // A MeshCore mute is kept by slot; it must not carry over to a channel added there later.
-                moderation.forgetChannel(network, session.address, "channel:" + channel.slot());
             }
         } catch (IllegalArgumentException | IllegalStateException error) {
             session.notice = previous;
@@ -999,6 +1007,15 @@ public final class MeshService extends Service {
                     if (!isCurrent(token)) return;
                     destinations = List.copyOf(available);
                     publish();
+                }
+
+                @Override
+                public void channelRemoved(String channelId) {
+                    if (!isCurrent(token)) return;
+                    // A MeshCore mute is kept by slot; it must not carry over to a channel added
+                    // there later. It goes only now, when the radio has confirmed the removal: a
+                    // removal the radio refuses or does not answer leaves the channel muted.
+                    if (moderation.forgetChannel(network, address, channelId)) publish();
                 }
 
                 @Override

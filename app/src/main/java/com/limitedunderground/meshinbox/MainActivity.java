@@ -161,7 +161,7 @@ public final class MainActivity extends Activity {
     /** A channel the user just created (0.2.7): offered for sharing once the radio has it, until the deadline. */
     private record CreatedChannel(Network network, ChannelLink.Channel channel, long deadline) {}
     private CreatedChannel createdChannel;
-    /** Longer than a Meshtastic join may wait (20 s) or two MeshCore commands may take (2 × 8 s). */
+    /** Longer than a Meshtastic join may wait (20 s) or the three MeshCore commands of a join may take (3 × 8 s). */
     private static final long CREATED_SHARE_WAIT_MS = 30_000;
     private final EnumSet<Network> allNodes = EnumSet.noneOf(Network.class);
     private Screen screen = Screen.MESSAGES;
