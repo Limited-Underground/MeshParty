@@ -371,6 +371,8 @@ public final class MeshCoreProtocol implements RadioProtocol {
                     endJoin(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
                     return;
                 }
+                // The radio shows the slot empty: nothing kept for an earlier channel there applies to the new one.
+                if (events != null) events.channelRemoved("channel:" + joiningSlot);
                 finishCommand();
                 runWork();
             }
@@ -403,6 +405,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
                         || !java.util.Arrays.equals(channelSecrets.get(leavingSlot), leavingSecret)) {
                     // The slot no longer holds the channel the user picked: write nothing.
                     publishDestinations();
+                    if (current == null && events != null) events.channelRemoved("channel:" + leavingSlot);
                     endLeave(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
                     return;
                 }
@@ -937,6 +940,11 @@ public final class MeshCoreProtocol implements RadioProtocol {
                     : Text.t("text_mc_radio_refused", "The radio refused these radio settings (error 6)."));
         } else if (isSetup(operation)) {
             setupFailed(Text.t("text_setup_command_refused", "The radio refused the %1$s command (error %2$d).", operationLabel(), error));
+        } else if (operation == Operation.JOIN_CHECK && error == NOT_FOUND) {
+            // The radio does not offer this slot (as at connect, where such a slot is not counted
+            // as free): write nothing, and let the next try take another slot.
+            freeSlots.remove(joiningSlot);
+            endJoin(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
         } else if (operation == Operation.JOIN_CHECK || operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
             endJoin(Text.t("text_join_refused", "The radio refused the channel (error %1$d).", error));
         } else if ((operation == Operation.LEAVE_CHECK || operation == Operation.LEAVE_READ) && error == NOT_FOUND) {

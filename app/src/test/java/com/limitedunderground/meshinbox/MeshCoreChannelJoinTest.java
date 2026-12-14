@@ -84,6 +84,7 @@ public class MeshCoreChannelJoinTest {
         assertArrayEquals("reads slot 2 again before writing to it", new byte[]{31, 2}, radio.writes.get(0));
         assertEquals("nothing written before the slot is confirmed free", 1, radio.writes.size());
         protocol.onBytes(channelInfo(2, "", new byte[16]));
+        assertEquals("a mute left on the empty slot must not reach the new channel", List.of("channel:2"), radio.removed);
         byte[] set = radio.writes.get(1);
         assertEquals(50, set.length);
         assertEquals(32, set[0]);
@@ -239,7 +240,15 @@ public class MeshCoreChannelJoinTest {
         assertEquals("The channels on your radio changed. Try again.", radio.notice);
         assertEquals("nothing written", 1, radio.writes.size());
         assertTrue(protocol.leavableChannels().isEmpty());
-        assertTrue("MeshParty did not remove it", radio.removed.isEmpty());
+        assertEquals("the slot is seen empty, so a mute kept for it goes", List.of("channel:1"), radio.removed);
+        assertEquals("the same slot answered not found on a join is not written to either",
+                List.of(1), protocol.planJoin(ChannelLink.parse(ChannelLink.meshCore("Hike", HIKE))).slots());
+        protocol.joinChannels(ChannelLink.parse(ChannelLink.meshCore("Hike", HIKE)));
+        protocol.onBytes(new byte[]{1, 2}); // ERR_CODE_NOT_FOUND for the join's slot check
+        assertEquals("The channels on your radio changed. Try again.", radio.notice);
+        assertEquals("no channel write", 0, radio.writes.stream().filter(w -> w[0] == 32).count());
+        assertEquals("the next try takes another slot", List.of(2),
+                protocol.planJoin(ChannelLink.parse(ChannelLink.meshCore("Hike", HIKE))).slots());
     }
 
     @Test

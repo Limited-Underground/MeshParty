@@ -1013,7 +1013,7 @@ public final class MeshService extends Service {
                 public void channelRemoved(String channelId) {
                     if (!isCurrent(token)) return;
                     // A MeshCore mute is kept by slot; it must not carry over to a channel added
-                    // there later. It goes only now, when the radio has confirmed the removal: a
+                    // there later. It goes only when the radio itself shows the slot empty: a
                     // removal the radio refuses or does not answer leaves the channel muted.
                     if (moderation.forgetChannel(network, address, channelId)) publish();
                 }
