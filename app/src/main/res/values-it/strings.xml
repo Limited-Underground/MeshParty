@@ -539,4 +539,15 @@
     <string name="quick_reply_default_5">Qui tutto bene</string>
     <string name="quick_reply_default_6">Dove sei?</string>
     <string name="whats_new_0_2_8">• Risposte rapide: salva i messaggi brevi che invii spesso e mettine uno nella casella del messaggio con un tocco.\n• Il pulsante Risposte rapide è accanto alla casella del messaggio. Aggiungi, cambia o elimina le risposte lì o in Impostazioni › Invio.\n• Restano sul tuo telefono, e sei sempre tu a scegliere dove va ogni messaggio.</string>
+    <string name="favourites">Preferiti</string>
+    <string name="conversations">Conversazioni</string>
+    <string name="back_to_inbox">Torna alla posta in arrivo</string>
+    <string name="add_favourite">Aggiungi ai preferiti</string>
+    <string name="remove_favourite">Rimuovi dai preferiti</string>
+    <string name="favourites_empty">Connetti una radio o apri una conversazione per scegliere i preferiti.</string>
+    <string name="no_conversations">Ancora nessuna conversazione.</string>
+    <string name="favourites_hint">Scegli Preferiti in Impostazioni o nell\'elenco delle destinazioni per contrassegnare canali e contatti.</string>
+    <string name="unread_count">%1$s (%2$d)</string>
+    <string name="unread_description">%1$s, messaggi da leggere %2$d</string>
+    <string name="whats_new_0_2_9">• Scegli i canali e i contatti preferiti in Impostazioni o quando scegli una destinazione. Appaiono per primi su entrambe le reti.\n• In Messaggi, filtra per Preferiti o apri Conversazioni per vedere quanti messaggi restano da leggere.\n• Quando apri una conversazione, il suo contatore si azzera. I canali silenziati sono esclusi dal totale.</string>
 </resources>

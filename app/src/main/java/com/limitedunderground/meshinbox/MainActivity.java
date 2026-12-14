@@ -67,7 +67,10 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -165,7 +168,13 @@ public final class MainActivity extends Activity {
     private static final long CREATED_SHARE_WAIT_MS = 30_000;
     private final EnumSet<Network> allNodes = EnumSet.noneOf(Network.class);
     private Screen screen = Screen.MESSAGES;
+    private static final String FAVOURITES = "Favourites";
     private String filter;
+    private boolean browsing;
+    private String threadKey;
+    private boolean resumed;
+    private Button messagesTab;
+    private LinearLayout threadHeader;
     private String draft = "";
     private LinearLayout root;
     private LinearLayout content;
@@ -199,6 +208,8 @@ public final class MainActivity extends Activity {
         if (state != null) {
             screen = Screen.valueOf(state.getString("screen", Screen.MESSAGES.name()));
             filter = state.getString("filter", filter);
+            browsing = state.getBoolean("browsing");
+            threadKey = state.getString("thread");
             draft = state.getString("draft", "");
             pendingLink = state.getString("pendingLink");
             String choosing = state.getString("pendingPicker");
@@ -261,7 +272,7 @@ public final class MainActivity extends Activity {
                         else ChatModeration.acceptRules(preferences);
                         // A new install starts on this version, so What's new waits for the next update.
                         preferences.edit().putString(WHATS_NEW_SEEN, BuildConfig.VERSION_NAME).apply();
-                        if (screen == Screen.MESSAGES) refreshRoutes();
+                        if (screen == Screen.MESSAGES && !browsing) refreshRoutes();
                     })
                     .create();
             startupDialog.setOnDismissListener(closed -> {
@@ -317,6 +328,22 @@ public final class MainActivity extends Activity {
         bound = bindService(new Intent(this, MeshService.class), binding, BIND_AUTO_CREATE);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (threadKey != null && hasWindowFocus()) refresh();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && threadKey != null && resumed) refresh();
+    }
+
     @Override protected void onStop() {
         if (radioPicker != null) {
             radioPicker.close();
@@ -350,6 +377,8 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("screen", screen.name());
         state.putString("filter", filter);
+        state.putBoolean("browsing", browsing);
+        state.putString("thread", threadKey);
         state.putString("draft", draft);
         if (pendingPicker != null) state.putString("pendingPicker", pendingPicker.name());
         if (pendingLink != null) state.putString("pendingLink", pendingLink);
@@ -415,6 +444,11 @@ public final class MainActivity extends Activity {
                 case SETTINGS -> getString(R.string.tab_settings);
             };
             Button button = button(title, tab == screen ? tint : canvas, ink);
+            if (tab == Screen.MESSAGES) {
+                messagesTab = button;
+                button.setMaxLines(1);
+                button.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            }
             button.setSelected(tab == screen);
             button.setOnClickListener(view -> {
                 if (tab != screen) {
@@ -437,21 +471,41 @@ public final class MainActivity extends Activity {
         refresh();
     }
 
+    private Button inboxFilter(String name, String label) {
+        Button button = button(label, name.equals(filter) ? tint : surface, ink);
+        button.setSelected(name.equals(filter));
+        button.setOnClickListener(view -> {
+            if (name.equals(filter)) return;
+            filter = name;
+            render();
+        });
+        return button;
+    }
+
     private void buildMessages() {
-        LinearLayout filters = horizontal();
-        padding(filters, 16, 5, 16, 4);
-        for (String name : List.of("All", Network.MESHTASTIC.label(), Network.MESHCORE.label())) {
-            Button button = button(name.equals("All") ? getString(R.string.filter_all) : name, name.equals(filter) ? tint : surface, ink);
-            button.setSelected(name.equals(filter));
-            button.setOnClickListener(view -> {
-                if (!name.equals(filter)) {
-                    filter = name;
-                    render();
-                }
+        if (threadKey == null) {
+            LinearLayout filters = horizontal();
+            padding(filters, 16, 5, 16, 4);
+            addEqual(filters, inboxFilter("All", getString(R.string.filter_all)), 0);
+            for (Network network : Network.values()) {
+                addEqual(filters, inboxFilter(network.label(), network.label()), 6);
+            }
+            content.addView(filters);
+            LinearLayout choices = horizontal();
+            padding(choices, 16, 0, 16, 4);
+            addEqual(choices, inboxFilter(FAVOURITES, getString(R.string.favourites)), 0);
+            Button conversations = button(getString(browsing ? R.string.back_to_inbox : R.string.conversations), surface, ink);
+            conversations.setOnClickListener(view -> {
+                browsing = !browsing;
+                render();
             });
-            addEqual(filters, button, name.equals("All") ? 0 : 6);
+            addEqual(choices, conversations, 6);
+            content.addView(choices);
+        } else {
+            threadHeader = vertical();
+            padding(threadHeader, 16, 5, 16, 4);
+            content.addView(threadHeader);
         }
-        content.addView(filters);
 
         feed = new ScrollView(this);
         feed.setFillViewport(true);
@@ -460,6 +514,7 @@ public final class MainActivity extends Activity {
         feed.addView(messages);
         content.addView(feed, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        if (browsing) return;
         LinearLayout compose = vertical();
         padding(compose, 16, 8, 16, 10);
         compose.setBackgroundColor(surface);
@@ -518,13 +573,94 @@ public final class MainActivity extends Activity {
         content.addView(compose);
     }
 
-    private void renderFeed() {
+    private boolean matchesFilter(Conversation thread, Set<String> favourites) {
+        return filter.equals("All") || filter.equals(thread.network().label())
+                || (filter.equals(FAVOURITES) && favourites.contains(thread.key()));
+    }
+
+    void updateMessagesTab(int count) {
+        String title = getString(R.string.tab_messages);
+        messagesTab.setText(count == 0 ? title : getString(R.string.unread_count, title, count));
+        messagesTab.setContentDescription(count == 0 ? title : getString(R.string.unread_description, title, count));
+    }
+
+    private String threadLabel(Conversation thread) {
+        String label = thread.target() == null ? thread.fallback() : destinationLabel(thread.target());
+        return thread.network().label() + " · " + label;
+    }
+
+    private void renderConversations(List<Message> history, Map<String, UnreadCounts.Entry> unread,
+                                     Set<String> favourites) {
+        // Newest first within each group. Also offer unread threads whose messages aged out.
+        Map<String, Conversation> threads = new LinkedHashMap<>();
+        for (int i = history.size() - 1; i >= 0; i--) {
+            Conversation thread = Conversation.of(history.get(i));
+            threads.putIfAbsent(thread.key(), thread);
+        }
+        unread.forEach((key, entry) -> threads.putIfAbsent(key, entry.thread()));
+        List<Conversation> sorted = new ArrayList<>(threads.values());
+        sorted.sort(Conversation.favouritesFirst(favourites));
+        for (Conversation thread : sorted) {
+            if (!matchesFilter(thread, favourites)) continue;
+            String key = thread.key();
+            String label = (favourites.contains(key) ? "★ " : "") + threadLabel(thread);
+            UnreadCounts.Entry entry = unread.get(key);
+            Button row = button(entry == null ? label : getString(R.string.unread_count, label, entry.count()),
+                    entry == null ? surface : tint, ink);
+            if (entry != null) row.setContentDescription(getString(R.string.unread_description, label, entry.count()));
+            row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            row.setOnClickListener(view -> {
+                threadKey = key;
+                browsing = false;
+                render();
+            });
+            messages.addView(row, withTop(5));
+        }
+        if (messages.getChildCount() == 0) {
+            messages.addView(label(getString(filter.equals(FAVOURITES) ? R.string.favourites_hint
+                    : R.string.no_conversations), 14, muted, false), withTop(8));
+        }
+    }
+
+    private void renderThreadHeader(Conversation thread, Set<String> favourites) {
+        threadHeader.removeAllViews();
+        LinearLayout actions = horizontal();
+        Button back = button(getString(R.string.back_to_inbox), tint, ink);
+        back.setOnClickListener(view -> {
+            threadKey = null;
+            render();
+        });
+        addEqual(actions, back, 0);
+        if (thread != null && thread.target() != null) {
+            boolean favourite = favourites.contains(thread.key());
+            Button star = button(getString(favourite ? R.string.remove_favourite : R.string.add_favourite), surface, ink);
+            star.setOnClickListener(view -> {
+                thread.setFavourite(preferences, !favourite);
+                refresh();
+            });
+            addEqual(actions, star, 6);
+        }
+        threadHeader.addView(actions);
+        if (thread != null) threadHeader.addView(label(threadLabel(thread), 14, ink, true), withTop(4));
+    }
+
+    private void renderFeed(Map<String, UnreadCounts.Entry> unread) {
         boolean follow = !feed.canScrollVertically(1);
         messages.removeAllViews();
         List<Message> history = service == null ? List.of() : service.messages();
+        Set<String> favourites = Conversation.favourites(preferences);
+        if (browsing) {
+            renderConversations(history, unread, favourites);
+            return;
+        }
+        Conversation current = null;
         int visible = 0;
         for (Message message : history) {
-            if (!filter.equals("All") && !filter.equals(message.network().label())) continue;
+            Conversation thread = Conversation.of(message);
+            if (threadKey != null) {
+                if (!threadKey.equals(thread.key())) continue;
+                current = thread;
+            } else if (!matchesFilter(thread, favourites)) continue;
             visible++;
             LinearLayout card = vertical();
             padding(card, 10, 8, 10, 6);
@@ -578,13 +714,15 @@ public final class MainActivity extends Activity {
             card.addView(details, withTop(4));
             messages.addView(card, withTop(6));
         }
+        if (threadKey != null) renderThreadHeader(current, favourites);
         if (visible == 0) {
             TextView empty = label(getString(R.string.no_messages), 17, ink, true);
             messages.addView(empty, withTop(18));
-            messages.addView(label(getString(R.string.no_messages_hint), 14, muted, false), withTop(5));
+            if (threadKey == null) messages.addView(label(getString(filter.equals(FAVOURITES)
+                    ? R.string.favourites_hint : R.string.no_messages_hint), 14, muted, false), withTop(5));
         }
-        ScrollView current = feed;
-        if (follow) current.post(() -> current.scrollTo(0, messages.getHeight()));
+        ScrollView scroller = feed;
+        if (follow) scroller.post(() -> scroller.scrollTo(0, messages.getHeight()));
     }
 
     /** Sending…, Sent, Delivered ✓ or Not delivered for a sent message (0.2.3). */
@@ -712,13 +850,65 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    private List<Conversation> favouriteOptions() {
+        Map<String, Conversation> options = new LinkedHashMap<>();
+        if (service != null) {
+            for (Message message : service.messages()) {
+                Conversation thread = Conversation.of(message);
+                if (thread.target() != null) options.put(thread.key(), thread);
+            }
+        }
+        for (Network network : Network.values()) {
+            RadioState state = radioState(network);
+            for (Destination target : state.destinations()) {
+                Conversation thread = Conversation.of(network, state.address(), target);
+                options.put(thread.key(), thread);
+            }
+        }
+        return new ArrayList<>(options.values());
+    }
+
+    void showFavourites(List<Conversation> options) {
+        Set<String> favourites = Conversation.favourites(preferences);
+        List<Conversation> items = new ArrayList<>(options);
+        items.sort(Conversation.favouritesFirst(favourites));
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(R.string.favourites);
+        if (items.isEmpty()) {
+            dialog.setMessage(R.string.favourites_empty);
+        } else {
+            String[] names = new String[items.size()];
+            boolean[] checked = new boolean[items.size()];
+            for (int i = 0; i < items.size(); i++) {
+                names[i] = threadLabel(items.get(i));
+                checked[i] = favourites.contains(items.get(i).key());
+            }
+            // Keep the list still under the user's finger. Re-sort only when it is opened again.
+            dialog.setMultiChoiceItems(names, checked, (window, index, selected) -> {
+                items.get(index).setFavourite(preferences, selected);
+                refresh();
+            });
+        }
+        dialog.setPositiveButton(android.R.string.ok, null).show();
+    }
+
     private void pickDestination(Network network) {
         RadioState state = radioState(network);
         if (!state.ready() || state.destinations().isEmpty()) return;
-        List<Destination> items = state.destinations();
-        CharSequence[] names = items.stream().map(this::destinationLabel).toArray(CharSequence[]::new);
+        showDestinations(network, state);
+    }
+
+    void showDestinations(Network network, RadioState state) {
+        Set<String> favourites = Conversation.favourites(preferences);
+        List<Conversation> items = new ArrayList<>();
+        for (Destination target : state.destinations()) {
+            items.add(Conversation.of(network, state.address(), target));
+        }
+        items.sort(Conversation.favouritesFirst(favourites));
+        String[] names = items.stream().map(item -> (favourites.contains(item.key()) ? "★ " : "")
+                + destinationLabel(item.target())).toArray(String[]::new);
         new AlertDialog.Builder(this).setTitle(getString(R.string.destination_title, network.label()))
-                .setItems(names, (dialog, position) -> chooseTarget(network, state.address(), items.get(position)))
+                .setItems(names, (dialog, position) -> chooseTarget(network, state.address(), items.get(position).target()))
+                .setNeutralButton(R.string.favourites, (dialog, which) -> showFavourites(items))
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 
@@ -729,11 +919,19 @@ public final class MainActivity extends Activity {
             return;
         }
         targets.put(network, new Target(address, destination));
-        refreshRoutes();
+        if (threadKey != null && !threadKey.equals(Conversation.of(network, address, destination).key())) {
+            threadKey = null;
+            render();
+        } else {
+            refreshRoutes();
+        }
     }
 
     private Target currentTarget(Network network, RadioState state) {
         Target target = targets.get(network);
+        // Opening a thread never redirects a draft or enables sending it to a different thread.
+        if (target != null && threadKey != null
+                && !threadKey.equals(Conversation.of(network, target.address(), target.destination()).key())) return null;
         if (target == null || !state.ready() || !Objects.equals(target.address(), state.address())
                 || !state.destinations().contains(target.destination())) return null;
         return target;
@@ -767,7 +965,8 @@ public final class MainActivity extends Activity {
             return;
         }
         if (draft.equals(text) && composer != null) composer.setText("");
-        if (!filter.equals("All") && !filter.equals(network.label())) {
+        Conversation sent = Conversation.of(network, target.address(), target.destination());
+        if (threadKey == null && !matchesFilter(sent, Conversation.favourites(preferences))) {
             filter = "All";
             render();
         }
@@ -1045,11 +1244,18 @@ public final class MainActivity extends Activity {
         addLanguageChoice(display);
         addChoice(display, getString(R.string.settings_appearance), "theme", "System", List.of("System", "Light", "Dark"),
                 List.of(getString(R.string.theme_system), getString(R.string.theme_light), getString(R.string.theme_dark)), this::recreate);
-        addChoice(display, getString(R.string.settings_default_inbox), "inbox", "All", List.of("All", "Meshtastic", "MeshCore"),
-                List.of(getString(R.string.filter_all), "Meshtastic", "MeshCore"), () -> {
+        addChoice(display, getString(R.string.settings_default_inbox), "inbox", "All",
+                List.of("All", "Meshtastic", "MeshCore", FAVOURITES),
+                List.of(getString(R.string.filter_all), "Meshtastic", "MeshCore", getString(R.string.favourites)), () -> {
             filter = preferences.getString("inbox", "All");
+            threadKey = null;
+            browsing = false;
             render();
         });
+        Button favourites = button(getString(R.string.favourites), surface, ink);
+        favourites.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        favourites.setOnClickListener(view -> showFavourites(favouriteOptions()));
+        display.addView(favourites, withTop(4));
         LinearLayout alerts = settingsGroup(inner, getString(R.string.settings_alerts));
         boolean notificationsAllowed = Build.VERSION.SDK_INT < 33
                 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
@@ -1982,9 +2188,15 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         for (Network network : statuses.keySet()) statuses.get(network).setText(radioState(network).status());
+        // A picker, a combined feed or a thread covered by a dialog is not a view of the thread.
+        if (service != null && screen == Screen.MESSAGES && threadKey != null && resumed && hasWindowFocus()) {
+            service.viewed(threadKey);
+        }
+        Map<String, UnreadCounts.Entry> unread = service == null ? Map.of() : service.unreadCounts();
+        updateMessagesTab(unread.values().stream().mapToInt(UnreadCounts.Entry::count).sum());
         if (screen == Screen.MESSAGES) {
-            renderFeed();
-            refreshRoutes();
+            renderFeed(unread);
+            if (!browsing) refreshRoutes();
         } else if (screen == Screen.RADIOS) {
             renderRadioCards();
         }

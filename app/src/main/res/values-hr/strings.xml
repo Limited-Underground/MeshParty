@@ -539,4 +539,15 @@
     <string name="quick_reply_default_5">Ovdje je sve u redu</string>
     <string name="quick_reply_default_6">Gdje si?</string>
     <string name="whats_new_0_2_8">• Brzi odgovori: spremite kratke poruke koje često šaljete i jednim dodirom stavite jednu u polje za poruku.\n• Gumb Brzi odgovori nalazi se pokraj polja za poruku. Dodajte, promijenite ili obrišite odgovore ondje ili u Postavke › Slanje.\n• Ostaju na vašem telefonu, a vi i dalje birate kamo ide svaka poruka.</string>
+    <string name="favourites">Omiljeni</string>
+    <string name="conversations">Razgovori</string>
+    <string name="back_to_inbox">Natrag u ulazni pretinac</string>
+    <string name="add_favourite">Dodaj u omiljene</string>
+    <string name="remove_favourite">Ukloni iz omiljenih</string>
+    <string name="favourites_empty">Povežite radio ili otvorite razgovor da biste odabrali omiljene kanale i kontakte.</string>
+    <string name="no_conversations">Još nema razgovora.</string>
+    <string name="favourites_hint">U Postavkama ili na popisu odredišta odaberite Omiljeni da biste označili kanale i kontakte.</string>
+    <string name="unread_count">%1$s (%2$d)</string>
+    <string name="unread_description">%1$s, broj nepročitanih poruka %2$d</string>
+    <string name="whats_new_0_2_9">• Označite omiljene kanale i kontakte u Postavkama ili pri odabiru odredišta. Prikazuju se prvi na objema mrežama.\n• U Porukama odaberite filtar Omiljeni ili otvorite Razgovore da biste vidjeli broj nepročitanih poruka.\n• Kad otvorite razgovor, njegov se brojač vraća na nulu. Utišani kanali ne ulaze u ukupan broj.</string>
 </resources>
