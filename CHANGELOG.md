@@ -2,13 +2,13 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
-## 0.2.8 (version code 19), in progress
+## 0.2.8 (version code 19), 2026-12-14
 
 - Quick replies: short messages you save once and use again. **Quick replies** beside the message box lists them; picking one puts it in the message box, after anything already typed. You then send it with the Send button of the network you want, like any typed message. Picking a reply sends nothing.
 - **Edit list** in that window, or **Quick replies** in Settings › Sending, adds, changes and deletes replies. MeshParty starts with six in your language (Yes, No, On my way, Running late, All OK here, Where are you?) until you change the list. You can keep up to 12, each up to 120 UTF-8 bytes, so any of them fits any destination on both networks.
 - Quick replies are kept with the app's settings on your phone and, like the other settings, are left out of Android backup. Nothing changes on the radios.
 
-## 0.2.7 (version code 18), in progress
+## 0.2.7 (version code 18), 2026-12-14
 
 - Create a channel and leave a channel, on Meshtastic and MeshCore (D-244). **Create a channel** on a connected radio's card asks for a name, makes a random key on the phone (Meshtastic: 32 bytes, AES-256; MeshCore: a 16-byte secret) and, after you confirm, adds the channel to the first free channel slot with the same write and read-back as joining by code. Once the radio has it, MeshParty offers its QR code to share. **Leave a channel** lists the channels you can remove and removes the one you pick after you confirm: Meshtastic writes that slot as disabled (set_channel, no restart), MeshCore writes it with an empty name and secret (CMD_SET_CHANNEL), and MeshParty reads the slot back. The primary channel (Meshtastic's primary, MeshCore slot 0) is never offered, and the other channels keep their slots. Nothing else on the radio changes.
 - Names are checked before anything is sent: not empty, at most 11 bytes on Meshtastic and 31 on MeshCore, not already used on the radio, and on MeshCore not starting with # (those are public hashtag channels whose key comes from the name).
