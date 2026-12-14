@@ -2,6 +2,12 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
+## 0.2.9 (version code 20), in progress
+
+- Mark channels and direct contacts as favourites on Meshtastic and MeshCore. Favourites come first when choosing a destination. The Favourites filter in Messages shows just their messages.
+- Open Conversations in Messages to see unread counts and pick a conversation to read. The Messages tab shows the total, leaving out muted channels.
+- Favourites and unread counts stay on the phone across restarts and are excluded from Android backup. Nothing changes on the radios.
+
 ## 0.2.8 (version code 19), 2026-12-14
 
 - Quick replies: short messages you save once and use again. **Quick replies** beside the message box lists them; picking one puts it in the message box, after anything already typed. You then send it with the Send button of the network you want, like any typed message. Picking a reply sends nothing.

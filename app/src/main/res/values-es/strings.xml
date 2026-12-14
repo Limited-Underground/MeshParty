@@ -539,4 +539,15 @@
     <string name="quick_reply_default_5">Todo bien por aquí</string>
     <string name="quick_reply_default_6">¿Dónde estás?</string>
     <string name="whats_new_0_2_8">• Respuestas rápidas: guarda los mensajes cortos que envías a menudo y pon uno en el cuadro de mensaje con un toque.\n• El botón Respuestas rápidas está junto al cuadro de mensaje. Añade, cambia o borra respuestas ahí o en Ajustes › Envío.\n• Se quedan en tu teléfono, y tú sigues eligiendo adónde va cada mensaje.</string>
+    <string name="favourites">Favoritos</string>
+    <string name="conversations">Conversaciones</string>
+    <string name="back_to_inbox">Volver a la bandeja</string>
+    <string name="add_favourite">Añadir a favoritos</string>
+    <string name="remove_favourite">Quitar de favoritos</string>
+    <string name="favourites_empty">Conecta una radio o abre una conversación para elegir favoritos.</string>
+    <string name="no_conversations">Aún no hay conversaciones.</string>
+    <string name="favourites_hint">Elige Favoritos en Ajustes o en la lista de destinos para marcar canales y contactos.</string>
+    <string name="unread_count">%1$s (%2$d)</string>
+    <string name="unread_description">%1$s, %2$d sin leer</string>
+    <string name="whats_new_0_2_9">• Marca tus canales y contactos favoritos en Ajustes o al elegir un destino. Aparecen primero en ambas redes.\n• En Mensajes, filtra por Favoritos o abre Conversaciones para ver cuántos mensajes quedan sin leer.\n• Al abrir una conversación, su contador vuelve a cero. Los canales silenciados no se incluyen en el total.</string>
 </resources>

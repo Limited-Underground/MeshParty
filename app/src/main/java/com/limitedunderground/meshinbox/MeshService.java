@@ -143,6 +143,7 @@ public final class MeshService extends Service {
     private SharedPreferences settings;
     private SharedPreferences storage;
     private ChatModeration moderation;
+    private UnreadCounts unread;
     private Message lastMeshCoreAlert;
     private NotificationManager notifications;
     private long nextMessageId = 1;
@@ -163,6 +164,8 @@ public final class MeshService extends Service {
         notifications = getSystemService(NotificationManager.class);
         for (Network network : Network.values()) sessions.put(network, new Session(network));
         loadHistory();
+        // An upgrade has no saved counts. Existing history starts read.
+        unread = UnreadCounts.read(storage.getString("unread", "[]"));
         createNotificationChannels();
         settings.registerOnSharedPreferenceChangeListener(preferenceListener);
     }
@@ -224,6 +227,14 @@ public final class MeshService extends Service {
             if (!moderation.hides(message)) visible.add(message);
         }
         return List.copyOf(visible);
+    }
+
+    Map<String, UnreadCounts.Entry> unreadCounts() {
+        return unread.visible(moderation);
+    }
+
+    void viewed(String key) {
+        if (unread.viewed(key)) saveHistory();
     }
 
     public boolean chatRulesAccepted() {
@@ -795,7 +806,7 @@ public final class MeshService extends Service {
         if (network == Network.MESHCORE) lastMeshCoreAlert = message;
     }
 
-    private Message appendMessage(Network network, RadioProtocol.Destination replyTo, String senderId,
+    Message appendMessage(Network network, RadioProtocol.Destination replyTo, String senderId,
                                   String author, String body, long timestampMillis, boolean outgoing,
                                   String radioAddress, int delivery) {
         String id = ChatModeration.senderId(network, senderId);
@@ -804,6 +815,7 @@ public final class MeshService extends Service {
         Message message = new Message(nextMessageId++, network, replyTo, author, body, timestamp,
                 outgoing, radioAddress, id, delivery);
         history.add(message);
+        unread.received(message);
         if (history.size() > HISTORY_LIMIT) history.remove(0);
         saveHistory();
         if (!outgoing) notifyMessage(message);
@@ -872,10 +884,10 @@ public final class MeshService extends Service {
                 }
                 records.put(record);
             }
+            storage.edit().putString("history", records.toString()).putString("unread", unread.write()).apply();
         } catch (JSONException encodingError) {
             return;
         }
-        storage.edit().putString("history", records.toString()).apply();
     }
 
     private final class Session {

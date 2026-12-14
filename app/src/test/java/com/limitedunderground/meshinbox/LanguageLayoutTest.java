@@ -82,6 +82,35 @@ public class LanguageLayoutTest {
     }
 
     @Test
+    public void favouritesAndUnreadFit() {
+        View root = activity.getWindow().getDecorView();
+        Set<String> filters = Set.of(activity.getString(R.string.favourites), activity.getString(R.string.conversations),
+                activity.getString(R.string.back_to_inbox), "Meshtastic", "MeshCore");
+        open(root, R.string.favourites);
+        checkScreen(root, filters, "favourites filter");
+        open(root, R.string.conversations);
+        checkScreen(root, filters, "conversation list");
+        activity.updateMessagesTab(350);
+        String counted = activity.getString(R.string.unread_count, activity.getString(R.string.tab_messages), 350);
+        assertNotNull(qualifier + ": unread total", find(root, counted));
+        checkScreen(root, Set.of(counted), "unread total");
+        open(root, R.string.back_to_inbox);
+        open(root, R.string.tab_settings);
+        open(root, R.string.favourites);
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "empty favourites");
+
+        MeshService.Network network = MeshService.Network.MESHTASTIC;
+        RadioProtocol.Destination channel = new RadioProtocol.Destination("channel:1", "Hike Club", true);
+        RadioProtocol.Destination contact = new RadioProtocol.Destination("node:01020304", "Jo", false);
+        String address = "01:23:45:67:89:AB";
+        activity.showFavourites(List.of(Conversation.of(network, address, channel), Conversation.of(network, address, contact)));
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "choose favourites");
+        activity.showDestinations(network, new MeshService.RadioState("Radio", address, "", true, true,
+                List.of(channel, contact), List.of(), null));
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "destination picker");
+    }
+
+    @Test
     public void setupFormsFit() {
         MeshtasticSetup.Current meshtastic = new MeshtasticSetup.Current(0, true, 0, "Meshtastic 1a2b", "1a2b",
                 true, Map.of());

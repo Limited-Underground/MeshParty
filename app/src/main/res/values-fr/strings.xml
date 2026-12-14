@@ -539,4 +539,15 @@
     <string name="quick_reply_default_5">Tout va bien ici</string>
     <string name="quick_reply_default_6">Où es-tu ?</string>
     <string name="whats_new_0_2_8">• Réponses rapides : enregistrez les courts messages que vous envoyez souvent et placez-en un dans la zone de message d’un seul geste.\n• Le bouton Réponses rapides est à côté de la zone de message. Ajoutez, modifiez ou supprimez des réponses là ou dans Paramètres › Envoi.\n• Elles restent sur votre téléphone, et vous choisissez toujours où va chaque message.</string>
+    <string name="favourites">Favoris</string>
+    <string name="conversations">Conversations</string>
+    <string name="back_to_inbox">Retour aux messages</string>
+    <string name="add_favourite">Ajouter aux favoris</string>
+    <string name="remove_favourite">Retirer des favoris</string>
+    <string name="favourites_empty">Connectez une radio ou ouvrez une conversation pour choisir vos favoris.</string>
+    <string name="no_conversations">Aucune conversation pour l\'instant.</string>
+    <string name="favourites_hint">Choisissez Favoris dans Paramètres ou dans la liste des destinations pour sélectionner des canaux et des contacts.</string>
+    <string name="unread_count">%1$s (%2$d)</string>
+    <string name="unread_description">%1$s, %2$d à lire</string>
+    <string name="whats_new_0_2_9">• Ajoutez des canaux et des contacts aux favoris dans Paramètres ou en choisissant une destination. Ils apparaissent en premier sur les deux réseaux.\n• Dans Messages, filtrez par Favoris ou ouvrez Conversations pour voir le nombre de messages non lus.\n• Ouvrir une conversation remet son compteur à zéro. Le total exclut les canaux en sourdine.</string>
 </resources>
