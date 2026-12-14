@@ -44,12 +44,13 @@ final class QuickReplies {
         return String.join("\n", replies);
     }
 
-    /** One line of text: line breaks, tabs and other control characters become spaces, and the ends are trimmed. */
+    /** One line of text: line breaks, tabs, other control characters and every kind of space become plain spaces, and the ends are trimmed. */
     static String clean(String text) {
         if (text == null) return "";
         StringBuilder line = new StringBuilder(text.length());
-        text.codePoints().forEach(point -> line.appendCodePoint(Character.isISOControl(point) ? ' ' : point));
-        return line.toString().strip();
+        text.codePoints().forEach(point -> line.appendCodePoint(Character.isISOControl(point)
+                || Character.isWhitespace(point) || Character.isSpaceChar(point) ? ' ' : point));
+        return line.toString().trim();
     }
 
     /**
