@@ -131,6 +131,19 @@ public class LanguageLayoutTest {
     }
 
     @Test
+    public void quickReplyWindowsFit() {
+        // 0.2.8 quick replies: the list to pick from, the list to edit and the form for one reply.
+        activity.showQuickReplies();
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "quick replies");
+        activity.showQuickReplyList();
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "edit quick replies");
+        activity.editQuickReply(-1);
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "new quick reply");
+        activity.editQuickReply(0);
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "change quick reply");
+    }
+
+    @Test
     public void contactWindowsFit() {
         // 0.2.6 contact QR: the Add a contact window and a contact's code.
         activity.showContactAdd();

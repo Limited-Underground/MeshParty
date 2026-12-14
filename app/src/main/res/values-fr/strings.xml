@@ -517,4 +517,26 @@
     <string name="text_leave_no_answer">La radio n\'a pas répondu pendant le retrait du canal.</string>
     <string name="text_leave_send_failed">La modification n\'a pas pu être envoyée à la radio.</string>
     <string name="text_mc_op_leave">retirer le canal</string>
+    <string name="quick_replies">Réponses rapides</string>
+    <string name="quick_replies_empty">Vous n’avez pas encore de réponses rapides. Touchez Modifier la liste pour en ajouter une.</string>
+    <string name="quick_replies_edit">Modifier la liste</string>
+    <string name="quick_replies_edit_title">Modifier les réponses rapides</string>
+    <string name="quick_replies_none">Pas encore de réponse rapide. Touchez Ajouter pour en enregistrer une.</string>
+    <string name="quick_replies_full">Vous pouvez enregistrer jusqu’à %1$d réponses rapides. Supprimez-en une d’abord.</string>
+    <string name="quick_reply_add">Ajouter</string>
+    <string name="quick_reply_new">Nouvelle réponse rapide</string>
+    <string name="quick_reply_change">Modifier la réponse rapide</string>
+    <string name="quick_reply_help">Un court message que vous envoyez souvent. Il reste sur ce téléphone. Quand vous le choisissez, il va dans la zone de message et vous l’envoyez comme d’habitude.</string>
+    <string name="quick_reply_hint">Message court</string>
+    <string name="quick_reply_save">Enregistrer</string>
+    <string name="quick_reply_delete">Supprimer</string>
+    <string name="quick_reply_too_long">Trop long. Une réponse rapide peut faire jusqu’à %1$d octets UTF-8, pour tenir sur les deux réseaux.</string>
+    <string name="quick_reply_duplicate">Vous avez déjà cette réponse rapide.</string>
+    <string name="quick_reply_default_1">Oui</string>
+    <string name="quick_reply_default_2">Non</string>
+    <string name="quick_reply_default_3">J’arrive</string>
+    <string name="quick_reply_default_4">Je suis en retard</string>
+    <string name="quick_reply_default_5">Tout va bien ici</string>
+    <string name="quick_reply_default_6">Où es-tu ?</string>
+    <string name="whats_new_0_2_8">• Réponses rapides : enregistrez les courts messages que vous envoyez souvent et placez-en un dans la zone de message d’un seul geste.\n• Le bouton Réponses rapides est à côté de la zone de message. Ajoutez, modifiez ou supprimez des réponses là ou dans Paramètres › Envoi.\n• Elles restent sur votre téléphone, et vous choisissez toujours où va chaque message.</string>
 </resources>

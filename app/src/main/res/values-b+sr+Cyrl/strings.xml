@@ -517,4 +517,26 @@
     <string name="text_leave_no_answer">Радио није одговорио током уклањања канала.</string>
     <string name="text_leave_send_failed">Промена није могла да се пошаље на радио.</string>
     <string name="text_mc_op_leave">уклони канал</string>
+    <string name="quick_replies">Брзи одговори</string>
+    <string name="quick_replies_empty">Још немате брзих одговора. Додирните Измени листу да бисте додали један.</string>
+    <string name="quick_replies_edit">Измени листу</string>
+    <string name="quick_replies_edit_title">Измени брзе одговоре</string>
+    <string name="quick_replies_none">Још нема брзих одговора. Додирните Додај да бисте сачували један.</string>
+    <string name="quick_replies_full">Можете сачувати до %1$d брзих одговора. Прво обришите један.</string>
+    <string name="quick_reply_add">Додај</string>
+    <string name="quick_reply_new">Нови брзи одговор</string>
+    <string name="quick_reply_change">Промени брзи одговор</string>
+    <string name="quick_reply_help">Кратка порука коју често шаљете. Остаје на овом телефону. Кад је изаберете, уписује се у поље за поруку и шаљете је као и обично.</string>
+    <string name="quick_reply_hint">Кратка порука</string>
+    <string name="quick_reply_save">Сачувај</string>
+    <string name="quick_reply_delete">Обриши</string>
+    <string name="quick_reply_too_long">Предуго. Брзи одговор може имати до %1$d UTF-8 бајтова, тако да стане на обе мреже.</string>
+    <string name="quick_reply_duplicate">Већ имате овај брзи одговор.</string>
+    <string name="quick_reply_default_1">Да</string>
+    <string name="quick_reply_default_2">Не</string>
+    <string name="quick_reply_default_3">Стижем</string>
+    <string name="quick_reply_default_4">Касним</string>
+    <string name="quick_reply_default_5">Овде је све у реду</string>
+    <string name="quick_reply_default_6">Где си?</string>
+    <string name="whats_new_0_2_8">• Брзи одговори: сачувајте кратке поруке које често шаљете и једним додиром ставите једну у поље за поруку.\n• Дугме Брзи одговори налази се поред поља за поруку. Додајте, промените или обришите одговоре тамо или у Подешавања › Слање.\n• Остају на вашем телефону, а ви и даље бирате куда иде свака порука.</string>
 </resources>
