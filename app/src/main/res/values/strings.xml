@@ -524,4 +524,26 @@
     <string name="text_leave_no_answer">The radio did not answer while removing the channel.</string>
     <string name="text_leave_send_failed">The change could not be sent to the radio.</string>
     <string name="text_mc_op_leave">remove channel</string>
+    <string name="quick_replies">Quick replies</string>
+    <string name="quick_replies_empty">You have no quick replies yet. Tap Edit list to add one.</string>
+    <string name="quick_replies_edit">Edit list</string>
+    <string name="quick_replies_edit_title">Edit quick replies</string>
+    <string name="quick_replies_none">No quick replies yet. Tap Add to save one.</string>
+    <string name="quick_replies_full" tools:ignore="PluralsCandidate">You can save up to %1$d quick replies. Delete one first.</string>
+    <string name="quick_reply_add">Add</string>
+    <string name="quick_reply_new">New quick reply</string>
+    <string name="quick_reply_change">Change quick reply</string>
+    <string name="quick_reply_help">A short message you send often. It stays on this phone. Picking it puts it in the message box, and you send it as usual.</string>
+    <string name="quick_reply_hint">Short message</string>
+    <string name="quick_reply_save">Save</string>
+    <string name="quick_reply_delete">Delete</string>
+    <string name="quick_reply_too_long" tools:ignore="PluralsCandidate">Too long. A quick reply can be up to %1$d UTF-8 bytes, so it fits on both networks.</string>
+    <string name="quick_reply_duplicate">You already have this quick reply.</string>
+    <string name="quick_reply_default_1">Yes</string>
+    <string name="quick_reply_default_2">No</string>
+    <string name="quick_reply_default_3">On my way</string>
+    <string name="quick_reply_default_4">Running late</string>
+    <string name="quick_reply_default_5">All OK here</string>
+    <string name="quick_reply_default_6">Where are you?</string>
+    <string name="whats_new_0_2_8">• Quick replies: save the short messages you send often and put one in the message box with a tap.\n• The Quick replies button is next to the message box. Add, change or delete replies there or in Settings › Sending.\n• They stay on your phone, and you still choose where each message goes.</string>
 </resources>

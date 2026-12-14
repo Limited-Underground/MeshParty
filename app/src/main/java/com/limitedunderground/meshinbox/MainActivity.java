@@ -485,7 +485,22 @@ public final class MainActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable text) {}
         });
-        compose.addView(composer, new LinearLayout.LayoutParams(-1, -2));
+        // Quick replies (0.2.8) sit beside the message box and stay at its foot as it grows.
+        LinearLayout entry = horizontal();
+        // Not by text baseline: a two-line button label would push the message box out of line.
+        entry.setBaselineAligned(false);
+        entry.setGravity(Gravity.BOTTOM);
+        entry.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
+        Button quick = button(getString(R.string.quick_replies), tint, ink);
+        quick.setMinHeight(dp(46));
+        quick.setMinimumHeight(dp(46));
+        // A longer label in another language wraps to two lines and leaves the box its room.
+        quick.setMaxWidth(dp(104));
+        quick.setOnClickListener(view -> showQuickReplies());
+        LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, -2);
+        beside.setMarginStart(dp(6));
+        entry.addView(quick, beside);
+        compose.addView(entry, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout columns = horizontal();
         for (Network network : Network.values()) {
@@ -596,6 +611,105 @@ public final class MainActivity extends Activity {
             controls.send().setText(state.ready() ? getString(R.string.send_via, network.label()) : getString(R.string.network_unavailable, network.label()));
             controls.send().setEnabled(canWrite && target != null && !draft.trim().isEmpty());
         }
+    }
+
+    /** The saved quick replies, or the starter ones in the app's language until the user changes the list (0.2.8). */
+    private List<String> quickReplies() {
+        List<String> saved = QuickReplies.read(preferences.getString(QuickReplies.KEY, null));
+        if (saved != null) return saved;
+        return QuickReplies.valid(List.of(getString(R.string.quick_reply_default_1), getString(R.string.quick_reply_default_2),
+                getString(R.string.quick_reply_default_3), getString(R.string.quick_reply_default_4),
+                getString(R.string.quick_reply_default_5), getString(R.string.quick_reply_default_6)));
+    }
+
+    private void saveQuickReplies(List<String> replies) {
+        preferences.edit().putString(QuickReplies.KEY, QuickReplies.write(replies)).apply();
+    }
+
+    /** Lists the quick replies; the one picked goes into the message box and is sent like any typed message. */
+    void showQuickReplies() {
+        List<String> replies = quickReplies();
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.quick_replies)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.quick_replies_edit, (window, choice) -> showQuickReplyList());
+        if (replies.isEmpty()) {
+            dialog.setMessage(R.string.quick_replies_empty);
+        } else {
+            dialog.setItems(replies.toArray(new CharSequence[0]), (window, position) -> {
+                if (composer == null) return;
+                composer.setText(QuickReplies.insert(draft, replies.get(position)));
+                composer.setSelection(composer.getText().length());
+            });
+        }
+        dialog.show();
+    }
+
+    /** The quick replies to add to, change or delete; also opened from Settings. */
+    void showQuickReplyList() {
+        List<String> replies = quickReplies();
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.quick_replies_edit_title)
+                .setNegativeButton(android.R.string.ok, null)
+                .setPositiveButton(R.string.quick_reply_add, (window, choice) -> editQuickReply(-1));
+        if (replies.isEmpty()) dialog.setMessage(R.string.quick_replies_none);
+        else dialog.setItems(replies.toArray(new CharSequence[0]), (window, position) -> editQuickReply(position));
+        dialog.show();
+    }
+
+    /** The form for one quick reply: a new one (index -1) or the saved one at {@code index}. */
+    void editQuickReply(int index) {
+        List<String> replies = quickReplies();
+        if (index >= replies.size()) return;
+        if (index < 0 && replies.size() >= QuickReplies.MAX_REPLIES) {
+            notifyUser(getString(R.string.quick_replies_full, QuickReplies.MAX_REPLIES));
+            showQuickReplyList();
+            return;
+        }
+        LinearLayout body = vertical();
+        padding(body, 20, 4, 20, 0);
+        TextView help = new TextView(this);
+        help.setText(R.string.quick_reply_help);
+        help.setTextSize(14);
+        body.addView(help);
+        EditText input = new EditText(this);
+        input.setHint(R.string.quick_reply_hint);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        if (index >= 0) {
+            input.setText(replies.get(index));
+            input.setSelection(input.getText().length());
+        }
+        body.addView(input, withTop(8));
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(index < 0 ? R.string.quick_reply_new : R.string.quick_reply_change)
+                .setView(body)
+                .setNegativeButton(android.R.string.cancel, (window, choice) -> showQuickReplyList())
+                .setPositiveButton(R.string.quick_reply_save, null);
+        if (index >= 0) {
+            builder.setNeutralButton(R.string.quick_reply_delete, (window, choice) -> {
+                saveQuickReplies(QuickReplies.without(replies, index));
+                showQuickReplyList();
+            });
+        }
+        AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(shown -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String text = QuickReplies.clean(input.getText().toString());
+            QuickReplies.Problem problem = QuickReplies.check(replies, index, text);
+            if (problem != null) {
+                input.setError(switch (problem) {
+                    case EMPTY -> getString(R.string.text_enter_message);
+                    case TOO_LONG -> getString(R.string.quick_reply_too_long, QuickReplies.MAX_BYTES);
+                    case DUPLICATE -> getString(R.string.quick_reply_duplicate);
+                    case FULL -> getString(R.string.quick_replies_full, QuickReplies.MAX_REPLIES);
+                });
+                return;
+            }
+            saveQuickReplies(QuickReplies.with(replies, index, text));
+            dialog.dismiss();
+            showQuickReplyList();
+        }));
+        dialog.show();
     }
 
     private void pickDestination(Network network) {
@@ -952,6 +1066,10 @@ public final class MainActivity extends Activity {
         addSwitch(link, getString(R.string.settings_reconnect), "reconnect", true);
         LinearLayout sending = settingsGroup(inner, getString(R.string.settings_sending));
         addSwitch(sending, getString(R.string.settings_confirm_channel), "confirm_channel", false);
+        Button quickReplies = button(getString(R.string.quick_replies), surface, ink);
+        quickReplies.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        quickReplies.setOnClickListener(view -> showQuickReplyList());
+        sending.addView(quickReplies, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout safety = settingsGroup(inner, getString(R.string.chat_safety));
         safety.addView(label(getString(R.string.chat_safety_summary), 14, ink, false));
