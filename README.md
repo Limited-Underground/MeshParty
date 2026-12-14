@@ -28,6 +28,8 @@ On Windows, run `.\gradlew.bat :app:assembleDebug :app:lintDebug` in PowerShell.
 
 `./gradlew :app:testDebugUnitTest` runs the language layout check (Robolectric; the first run downloads Android runtime files). The plain-Java checks in `tests/host` compile with `javac -encoding UTF-8` against the debug classes and `android.jar`.
 
+A release build (`:app:bundleRelease`, `:app:assembleRelease`, `:app:lintRelease`, `:app:testReleaseUnitTest`) needs the reporting service address, `-PmeshPartyReportUrl=https://<host>/v1/reports`, and stops without it: the app would otherwise ship with abuse reports and direct feedback unavailable. Debug builds may leave it out.
+
 For Google Play testing, see [Google Play internal testing](docs/PLAY-INTERNAL-TESTING.md). For local reporting tests or to configure your own reporting service, see [report-service/README.md](report-service/README.md).
 
 ## Licence

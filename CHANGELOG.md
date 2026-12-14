@@ -6,6 +6,10 @@ Changes to the MeshParty Android app, newest first. Each version that reaches Go
 
 - Create a channel and leave a channel, on Meshtastic and MeshCore (D-244). **Create a channel** on a connected radio's card asks for a name, makes a random key on the phone (Meshtastic: 32 bytes, AES-256; MeshCore: a 16-byte secret) and, after you confirm, adds the channel to the first free channel slot with the same write and read-back as joining by code. Once the radio has it, MeshParty offers its QR code to share. **Leave a channel** lists the channels you can remove and removes the one you pick after you confirm: Meshtastic writes that slot as disabled (set_channel, no restart), MeshCore writes it with an empty name and secret (CMD_SET_CHANNEL), and MeshParty reads the slot back. The primary channel (Meshtastic's primary, MeshCore slot 0) is never offered, and the other channels keep their slots. Nothing else on the radio changes.
 - Names are checked before anything is sent: not empty, at most 11 bytes on Meshtastic and 31 on MeshCore, not already used on the radio, and on MeshCore not starting with # (those are public hashtag channels whose key comes from the name).
+- MeshCore: before adding or removing a channel, MeshParty reads that channel slot from the radio again and stops, with nothing written, if it changed since the channels were last read (for example, another app added or replaced a channel there). Meshtastic already worked this way.
+- A muted MeshCore channel stays muted until the radio confirms the channel was removed. Before, the mute was dropped as soon as the removal was sent, even if the radio then refused it.
+- After a reconnect, the three-minute delivery timer of an earlier message could mark a newer message Not delivered. Each timer now settles only its own message.
+- A release build stops unless it is given the reporting service address (`-PmeshPartyReportUrl`), so a build cannot ship with abuse reports and direct feedback unavailable.
 
 ## 0.2.6 (version code 17), in progress
 

@@ -220,8 +220,10 @@ public class MeshtasticChannelJoinTest {
                 MeshtasticProtocol.disableChannel(1));
         assertEquals("reads slot 1 back", 2, admin(radio.writes.get(2)).number(1));
 
+        assertTrue("not reported as removed before the read-back", radio.removed.isEmpty());
         receive(adminReply(radio.writes.get(2), new ProtoWriter().binaryField(2, channel(1, null, 0)).bytes()));
         assertEquals("Channel Ops removed from your radio.", radio.notice);
+        assertEquals(List.of("channel:1"), radio.removed);
         assertTrue(radio.destinations.stream().noneMatch(d -> d.id().equals("channel:1")));
         assertTrue(radio.destinations.stream().anyMatch(d -> d.id().equals("channel:0")));
         assertTrue(protocol.leavableChannels().isEmpty());
@@ -235,6 +237,7 @@ public class MeshtasticChannelJoinTest {
                 .binaryField(2, channel(1, ChannelLinkTest.settings("Ops", HIKE_KEY), 2)).bytes()));
         assertEquals("The channels on your radio changed. Try again.", radio.notice);
         assertEquals("nothing written", 1, radio.writes.size());
+        assertTrue(radio.removed.isEmpty());
     }
 
     @Test
@@ -315,7 +318,9 @@ public class MeshtasticChannelJoinTest {
         boolean ready;
         String notice;
         String setupFailure;
+        final List<String> removed = new ArrayList<>();
 
+        @Override public void channelRemoved(String channelId) { removed.add(channelId); }
         @Override public void setupFailed(String information) { setupFailure = information; }
         @Override public void write(byte[] frame) { writes.add(frame); }
         @Override public void read() { }

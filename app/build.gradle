@@ -67,6 +67,23 @@ android {
     }
 }
 
+// A release build must carry the reporting service's address: without it the app ships with
+// abuse reports and direct feedback switched off (I-303). Debug builds may leave it out.
+def releaseReportUrlMissing = reportUrl.isEmpty() || loopbackReports
+def checkReleaseReportUrl = tasks.register('checkReleaseReportUrl') {
+    description = 'Fails a release build that has no HTTPS abuse-report URL.'
+    doLast {
+        if (releaseReportUrlMissing) {
+            throw new GradleException('A release build needs the reporting service address: '
+                    + 'add -PmeshPartyReportUrl=https://<host>/v1/reports to the command. '
+                    + 'Without it, abuse reports and direct feedback would be unavailable in the app.')
+        }
+    }
+}
+tasks.configureEach { task ->
+    if (task.name == 'preReleaseBuild') task.dependsOn(checkReleaseReportUrl)
+}
+
 dependencies {
     // 0.2.5 channel QR: open-source ZXing to show and scan codes, no Google Play services,
     // so it works on any Android phone off-grid (same choice as MeshTrail, D-170).

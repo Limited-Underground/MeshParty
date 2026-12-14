@@ -33,7 +33,7 @@ To build a bundle, follow the SDK setup in the [README](../README.md). After upd
 ./gradlew -PmeshPartyReportUrl=https://reports.example.com/v1/reports :app:bundleRelease :app:lintRelease
 ~~~
 
-On Windows, use `.\gradlew.bat`. Set the approved HTTPS reporting endpoint for Play testing. For MeshParty 0.1.7 the same Worker must also serve `/v1/feedback` for direct feedback. Test the email fallback if the Worker is unavailable.
+On Windows, use `.\gradlew.bat`. Set the approved HTTPS reporting endpoint for Play testing; a release build stops without `-PmeshPartyReportUrl`. For MeshParty 0.1.7 the same Worker must also serve `/v1/feedback` for direct feedback. Test the email fallback if the Worker is unavailable.
 
 ## 3. Complete App content
 
