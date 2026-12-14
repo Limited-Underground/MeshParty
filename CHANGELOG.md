@@ -7,7 +7,7 @@ Changes to the MeshParty Android app, newest first. Each version that reaches Go
 - Create a channel and leave a channel, on Meshtastic and MeshCore (D-244). **Create a channel** on a connected radio's card asks for a name, makes a random key on the phone (Meshtastic: 32 bytes, AES-256; MeshCore: a 16-byte secret) and, after you confirm, adds the channel to the first free channel slot with the same write and read-back as joining by code. Once the radio has it, MeshParty offers its QR code to share. **Leave a channel** lists the channels you can remove and removes the one you pick after you confirm: Meshtastic writes that slot as disabled (set_channel, no restart), MeshCore writes it with an empty name and secret (CMD_SET_CHANNEL), and MeshParty reads the slot back. The primary channel (Meshtastic's primary, MeshCore slot 0) is never offered, and the other channels keep their slots. Nothing else on the radio changes.
 - Names are checked before anything is sent: not empty, at most 11 bytes on Meshtastic and 31 on MeshCore, not already used on the radio, and on MeshCore not starting with # (those are public hashtag channels whose key comes from the name).
 
-## 0.2.6 (version code 17), in progress
+## 0.2.6 (version code 17), 2026-12-04
 
 Code 16 went to the internal test track on 2026-12-04; its scanner did not read codes on a Galaxy Note20 (I-226), so 0.2.6 ships as code 17.
 
@@ -18,7 +18,9 @@ Code 16 went to the internal test track on 2026-12-04; its scanner did not read 
 - Settings › About MeshParty and the privacy policy show the Meshtastic trademark statement and that MeshParty is not affiliated with or endorsed by the Meshtastic project or MeshCore.
 - Faster, steadier QR scanning on phones whose camera image is noisy in dim light (I-187, I-226). The camera keeps focusing continuously and measures light on the centre of the picture, where the code is; the whole width of the picture is searched, so a large code fits; and each picture is also read at half size, which averages out sensor noise. The scan screen logs one line when it closes (pictures tried, reads, average time; never the code's content).
 
-## 0.2.5 (version code 15), in progress
+## 0.2.5 (version code 15), 2026-12-02, internal test only
+
+Signed and checked on phones on the internal test track. It was not sent to the closed test because the QR scan was slow on a Galaxy Note20; its features reached testers with 0.2.6.
 
 - Channel QR codes, on Meshtastic and MeshCore. **Share a channel** on a connected radio's card shows a QR code for one of its named channels, with **Share link** to send the link. **Join a channel** scans a code with the camera or takes a pasted link; MeshParty shows what it will add and adds it to a free channel slot after you confirm, then reads it back from the radio. Nothing else on the radio changes. Links from the phone's camera app or another app (`meshcore://channel/add…`, `https://meshtastic.org/e/…`) open the same window.
 - Meshtastic links use the Meshtastic app's own "add" format (`?add=true`, no LoRa settings), so scanning one never replaces channels or retunes a radio. A channel joined from a code shares no position, as in the Meshtastic app. If a code does carry LoRa settings that differ from your radio's, MeshParty says so before adding.
