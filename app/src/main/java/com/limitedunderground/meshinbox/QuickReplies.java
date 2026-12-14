@@ -49,7 +49,7 @@ final class QuickReplies {
         if (text == null) return "";
         StringBuilder line = new StringBuilder(text.length());
         text.codePoints().forEach(point -> line.appendCodePoint(Character.isISOControl(point) ? ' ' : point));
-        return line.toString().trim();
+        return line.toString().strip();
     }
 
     /**

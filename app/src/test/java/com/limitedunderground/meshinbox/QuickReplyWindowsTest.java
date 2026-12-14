@@ -59,7 +59,7 @@ public class QuickReplyWindowsTest {
     }
 
     @Test
-    public void aPickedReplyGoesIntoTheMessageBoxAndIsNotSent() {
+    public void aPickedReplyGoesIntoTheMessageBox() {
         EditText box = find(activity.getWindow().getDecorView(), EditText.class, null);
         assertNotNull("message box", box);
 

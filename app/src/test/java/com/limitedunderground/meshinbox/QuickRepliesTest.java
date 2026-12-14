@@ -43,6 +43,7 @@ public class QuickRepliesTest {
         assertEquals("no null byte", "a b", QuickReplies.clean("a\0b"));
         assertEquals("", QuickReplies.clean(null));
         assertEquals("", QuickReplies.clean(" \t\n"));
+        assertEquals("a reply of only no-break or wide spaces is empty", "", QuickReplies.clean("\u00a0\u3000"));
     }
 
     @Test
