@@ -1018,6 +1018,8 @@ public final class MeshService extends Service {
                 public void destinations(List<RadioProtocol.Destination> available) {
                     if (!isCurrent(token)) return;
                     destinations = List.copyOf(available);
+                    // A muted slot that now holds another channel loses its mute (I-356).
+                    moderation.forgetReplacedChannels(network, address, destinations);
                     publish();
                 }
 
