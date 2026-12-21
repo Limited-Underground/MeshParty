@@ -744,7 +744,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         }
         List<ChannelLink.Channel> named = ChannelLink.named(offer.channels());
         if (named.isEmpty()) {
-            throw new IllegalArgumentException(Text.t("text_join_default_only", "This code has only the default channel for its radio settings, which has no name. There is nothing to add."));
+            throw new IllegalArgumentException(Text.t("text_join_default_only", "This code has only a channel without a name. MeshParty can add only named channels, so there is nothing to add."));
         }
         List<ChannelLink.Channel> add = new ArrayList<>();
         for (ChannelLink.Channel offered : named) {

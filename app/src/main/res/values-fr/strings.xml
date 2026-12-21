@@ -447,7 +447,7 @@
     <string name="text_join_key_expired">La radio a refusé le canal car sa clé de session a expiré. Réessayez.</string>
     <string name="text_join_refused_code">La radio a refusé le canal (code de routage %1$d).</string>
     <string name="text_join_wrong_network">Ce code concerne un canal %1$s. Connectez une radio %1$s pour le rejoindre.</string>
-    <string name="text_join_default_only">Ce code ne contient que le canal par défaut de ses réglages radio, qui n\'a pas de nom. Il n\'y a rien à ajouter.</string>
+    <string name="text_join_default_only">Ce code ne contient qu\'un canal sans nom. MeshParty ne peut ajouter que des canaux nommés, il n\'y a donc rien à ajouter.</string>
     <string name="text_join_already">Ce canal est déjà sur votre radio.</string>
     <string name="text_join_no_slot">Votre radio n\'a aucun emplacement de canal libre. Supprimez d\'abord un canal dans l\'application %1$s.</string>
     <string name="text_join_settings_differ">La radio qui a créé ce code utilise %1$s ; la vôtre utilise %2$s. Vous risquez de ne pas entendre ce canal tant que les deux radios n\'utilisent pas les mêmes réglages. MeshParty ajoute le canal et ne change rien d\'autre.</string>

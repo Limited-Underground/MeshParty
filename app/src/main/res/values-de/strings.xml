@@ -446,7 +446,7 @@
     <string name="text_join_key_expired">Das Funkgerät hat den Kanal abgelehnt, weil sein Sitzungsschlüssel abgelaufen ist. Versuche es erneut.</string>
     <string name="text_join_refused_code">Das Funkgerät hat den Kanal abgelehnt (Routing-Code %1$d).</string>
     <string name="text_join_wrong_network">Dieser Code ist für einen %1$s-Kanal. Verbinde ein %1$s-Funkgerät, um beizutreten.</string>
-    <string name="text_join_default_only">Dieser Code enthält nur den Standardkanal seiner Funkeinstellungen, der keinen Namen hat. Es gibt nichts hinzuzufügen.</string>
+    <string name="text_join_default_only">Dieser Code enthält nur einen Kanal ohne Namen. MeshParty kann nur benannte Kanäle hinzufügen, daher gibt es nichts hinzuzufügen.</string>
     <string name="text_join_already">Dieser Kanal ist bereits auf deinem Funkgerät.</string>
     <string name="text_join_no_slot">Dein Funkgerät hat keinen freien Kanalplatz. Entferne zuerst einen Kanal in der %1$s-App.</string>
     <string name="text_join_settings_differ">Das Funkgerät, das diesen Code erstellt hat, nutzt %1$s; deins nutzt %2$s. Du hörst diesen Kanal eventuell erst, wenn beide Funkgeräte dieselben Einstellungen nutzen. MeshParty fügt den Kanal hinzu und ändert sonst nichts.</string>
