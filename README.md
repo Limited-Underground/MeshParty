@@ -29,6 +29,16 @@ Use JDK 17 and an Android SDK with Platform 36 installed. Set `ANDROID_HOME` to 
 
 On Windows, run `.\gradlew.bat :app:assembleDebug :app:lintDebug` in PowerShell. The debug APK is written to `app/build/outputs/apk/debug/` by default. To keep generated output outside the source tree, pass `--project-cache-dir` and `-PmeshPartyBuildRoot` with paths on your workstation.
 
+To build offline, run the build once online with the Gradle home you will use, so it downloads the Android Gradle Plugin (8.10.1) and the other dependencies. After that, `--offline` works from that Gradle home. A different or empty Gradle home needs one online build again. To keep the cache on another drive, set `GRADLE_USER_HOME` before each build:
+
+~~~powershell
+$env:GRADLE_USER_HOME = 'D:\gradle-home'
+$env:ANDROID_HOME = 'D:\android-sdk'
+.\gradlew.bat --offline :app:assembleDebug :app:lintDebug
+~~~
+
+The SDK under `ANDROID_HOME` must hold Platform 36 and the build tools; Gradle cannot download them while offline.
+
 `./gradlew :app:testDebugUnitTest` runs the language layout check (Robolectric; the first run downloads Android runtime files). The plain-Java checks in `tests/host` compile with `javac -encoding UTF-8` against the debug classes and `android.jar`.
 
 A release build (`:app:bundleRelease`, `:app:assembleRelease`, `:app:lintRelease`, `:app:testReleaseUnitTest`) needs the reporting service address, `-PmeshPartyReportUrl=https://<host>/v1/reports`, and stops without it: the app would otherwise ship with abuse reports and direct feedback unavailable. Debug builds may leave it out.
