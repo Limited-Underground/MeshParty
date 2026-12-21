@@ -447,7 +447,7 @@
     <string name="text_join_key_expired">Радио је одбио канал јер је истекао његов кључ сесије. Покушајте поново.</string>
     <string name="text_join_refused_code">Радио је одбио канал (код рутирања %1$d).</string>
     <string name="text_join_wrong_network">Овај код је за %1$s канал. Повежите %1$s радио да бисте се придружили.</string>
-    <string name="text_join_default_only">Овај код садржи само подразумевани канал за његова подешавања радија, који нема назив. Нема шта да се дода.</string>
+    <string name="text_join_default_only">Овај код садржи само канал без назива. MeshParty може да дода само именоване канале, па нема шта да се дода.</string>
     <string name="text_join_already">Овај канал је већ на вашем радију.</string>
     <string name="text_join_no_slot">Ваш радио нема слободно место за канал. Прво уклоните канал у апликацији %1$s.</string>
     <string name="text_join_settings_differ">Радио који је направио овај код користи %1$s; ваш користи %2$s. Можда нећете чути овај канал док оба радија не користе иста подешавања. MeshParty додаје канал и ништа друго не мења.</string>

@@ -447,7 +447,7 @@
     <string name="text_join_key_expired">La radio rechazó el canal porque su clave de sesión caducó. Inténtalo de nuevo.</string>
     <string name="text_join_refused_code">La radio rechazó el canal (código de enrutamiento %1$d).</string>
     <string name="text_join_wrong_network">Este código es de un canal de %1$s. Conecta una radio %1$s para unirte.</string>
-    <string name="text_join_default_only">Este código solo tiene el canal predeterminado de sus ajustes de radio, que no tiene nombre. No hay nada que añadir.</string>
+    <string name="text_join_default_only">Este código solo tiene un canal sin nombre. MeshParty solo puede añadir canales con nombre, así que no hay nada que añadir.</string>
     <string name="text_join_already">Este canal ya está en tu radio.</string>
     <string name="text_join_no_slot">Tu radio no tiene ningún hueco de canal libre. Quita primero un canal en la app de %1$s.</string>
     <string name="text_join_settings_differ">La radio que creó este código usa %1$s; la tuya usa %2$s. Puede que no oigas este canal hasta que ambas radios usen los mismos ajustes. MeshParty añade el canal y no cambia nada más.</string>

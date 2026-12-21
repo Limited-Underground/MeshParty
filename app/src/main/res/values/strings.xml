@@ -454,7 +454,7 @@
     <string name="text_join_key_expired">The radio refused the channel because its session key expired. Try again.</string>
     <string name="text_join_refused_code">The radio refused the channel (routing code %1$d).</string>
     <string name="text_join_wrong_network">This code is for a %1$s channel. Connect a %1$s radio to join it.</string>
-    <string name="text_join_default_only">This code has only the default channel for its radio settings, which has no name. There is nothing to add.</string>
+    <string name="text_join_default_only">This code has only a channel without a name. MeshParty can add only named channels, so there is nothing to add.</string>
     <string name="text_join_already">This channel is already on your radio.</string>
     <string name="text_join_no_slot">Your radio has no free channel slot. Remove a channel in the %1$s app first.</string>
     <string name="text_join_settings_differ">The radio that made this code uses %1$s; yours uses %2$s. You may not hear this channel until both radios use the same settings. MeshParty adds the channel and changes nothing else.</string>
