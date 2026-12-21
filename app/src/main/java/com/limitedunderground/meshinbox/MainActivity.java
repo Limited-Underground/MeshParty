@@ -2158,7 +2158,12 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(R.string.settings_language_choose)
                     .setSingleChoiceItems(labels, current.ordinal(), (dialog, which) -> {
                         dialog.dismiss();
-                        if (languages[which] != current) AppLanguage.choose(this, languages[which]);
+                        if (languages[which] == current) return;
+                        AppLanguage.choose(this, languages[which]);
+                        // Android 12 gives the radio service no configuration change (I-387).
+                        if (service != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            service.languageChanged();
+                        }
                     }).setNegativeButton(android.R.string.cancel, null).show();
         });
         group.addView(row, new LinearLayout.LayoutParams(-1, -2));
