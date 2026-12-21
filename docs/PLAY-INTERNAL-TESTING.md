@@ -6,7 +6,7 @@
 | Public developer name | Limited Underground |
 | Account type | Personal |
 | Package name | `com.limitedunderground.meshparty` |
-| Internal test release | 0.1.5, version code 6 |
+| Release version | `versionName` and `versionCode` in `app/build.gradle`; each release is listed in [CHANGELOG.md](../CHANGELOG.md) |
 | Target and minimum Android | Target API 36, minimum API 31 (Android 12) |
 | Track | Internal testing |
 | Android App Bundle | `app/build/outputs/bundle/release/app-release.aab` by default (unsigned) |

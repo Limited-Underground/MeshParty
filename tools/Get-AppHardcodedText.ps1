@@ -23,7 +23,9 @@ $skip = [regex]'(Text\.t\(|"text_|Log\.|MeshDiagnostics\.|import |@Suppress|UUID
 # English on purpose (docs/LANGUAGES.md): feedback and abuse reports sent to the service, the
 # diagnostics export, and each language's name in itself.
 $englishFiles = @('FeedbackEmail.java', 'FeedbackSubmission.java', 'FeedbackClient.java', 'AbuseReports.java',
-    'MeshDiagnostics.java', 'AppLanguage.java')
+    'MeshDiagnostics.java', 'AppLanguage.java',
+    # The QR decoder's image class: its one exception text goes to the decoder, never to the screen.
+    'HalfLuminanceSource.java')
 $total = 0
 $rows = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -Filter *.java) {
     if ($englishFiles -contains $file.Name) { continue }

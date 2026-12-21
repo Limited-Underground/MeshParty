@@ -36,7 +36,7 @@ The list lives in three places that must agree: `AppLanguage.java`, `res/xml/loc
 6. Names never translate: MeshParty, Meshtastic, MeshCore, Limited Underground, Bluetooth, LongFast and the like stay as they are.
 7. Keep labels short. `LanguageLayoutTest` (Robolectric, `./gradlew :app:testDebugUnitTest`) renders the Messages, Radios and Settings screens, both radio setup forms and the language list in every language on a 360 dp phone. It fails if text is cut off, runs off the screen, or a tab or filter label wraps.
 
-`tools/Get-AppHardcodedText.ps1` lists English still written directly in Java. It reports 0 after D-197.
+`tools/Get-AppHardcodedText.ps1` lists English still written directly in Java. It reports 0. It skips the files kept in English on purpose (below) and `HalfLuminanceSource.java`, whose one exception text goes to the QR decoder and is never shown.
 
 ## Kept in English on purpose
 
