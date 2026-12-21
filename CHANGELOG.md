@@ -7,7 +7,6 @@ Changes to the MeshParty Android app, newest first. Each version that reaches Go
 - Mark channels and direct contacts as favourites on Meshtastic and MeshCore. Favourites come first when choosing a destination. The Favourites filter in Messages shows just their messages.
 - Open Conversations in Messages to see unread counts and pick a conversation to read. The Messages tab shows the total, leaving out muted channels.
 - Favourites and unread counts stay on the phone across restarts and are excluded from Android backup. Nothing changes on the radios.
-- A Meshtastic channel code that holds only an unnamed channel is now refused with a message that is true for any key: MeshParty adds only named channels. Before, the message called it the default channel, which was wrong for a private primary channel with its own key.
 
 ## 0.2.8 (version code 19), 2026-12-14
 
