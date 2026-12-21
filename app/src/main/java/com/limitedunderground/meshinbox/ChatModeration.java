@@ -174,6 +174,30 @@ final class ChatModeration {
         return true;
     }
 
+    /**
+     * Drops each MeshCore mute on this radio whose slot now holds a channel with another name
+     * (I-356). A mute is kept by slot, so without this a channel another app puts in a muted
+     * slot would be muted too, its messages hidden with no sign. An empty slot is left alone
+     * here: the next join into it drops the mute (channelRemoved).
+     */
+    boolean forgetReplacedChannels(Network network, String radioAddress, List<Destination> current) {
+        if (network != Network.MESHCORE || current == null || muted.isEmpty()) return false;
+        Map<String, String> names = new java.util.HashMap<>();
+        for (Destination destination : current) {
+            if (destination != null && destination.channel()) names.put(destination.id(), destination.label());
+        }
+        boolean changed = muted.values().removeIf(channel -> channel.network() == network
+                && channel.radioAddress().equals(radioAddress)
+                && names.containsKey(channel.id())
+                && !sameChannel(channel, names.get(channel.id())));
+        if (changed) saveMuted();
+        return changed;
+    }
+
+    private static boolean sameChannel(MutedChannel channel, String label) {
+        return label != null && channel.label().equals(label);
+    }
+
     boolean unmute(MutedChannel channel) {
         ChannelKey key = new ChannelKey(channel.network(), channel.radioAddress(), channel.id());
         if (!muted.remove(key, channel)) return false;
@@ -194,7 +218,9 @@ final class ChatModeration {
                           String author) {
         if (id != null && blocked.containsKey(new SenderKey(network, id))) return true;
         if (target == null || !target.channel()) return false;
-        if (muted.containsKey(new ChannelKey(network, radioAddress, target.id()))) return true;
+        MutedChannel mutedChannel = muted.get(new ChannelKey(network, radioAddress, target.id()));
+        // A slot that now holds a channel with another name is not the channel that was muted.
+        if (mutedChannel != null && sameChannel(mutedChannel, target.label())) return true;
         return network == Network.MESHCORE && id == null && !blockedNames.isEmpty()
                 && blockedNames.containsKey(channelSenderKey(radioAddress, target.id(),
                         target.label(), author));
