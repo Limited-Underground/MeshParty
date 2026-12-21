@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Binder;
@@ -168,6 +169,34 @@ public final class MeshService extends Service {
         unread = UnreadCounts.read(storage.getString("unread", "[]"));
         createNotificationChannels();
         settings.registerOnSharedPreferenceChangeListener(preferenceListener);
+    }
+
+    /**
+     * Android 13 and newer apply a language choice as a configuration change. Android 12 does
+     * not reach the service, so the settings screen calls {@link #languageChanged()} itself.
+     */
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        languageChanged();
+    }
+
+    /**
+     * Renames the notification categories and redraws the connection notification in the app's
+     * current language (I-387). Creating a category again with the same ID only renames it, and
+     * keeps the settings the user gave it.
+     */
+    public void languageChanged() {
+        createNotificationChannels();
+        publishRadioState();
+    }
+
+    /**
+     * A string in the app's language. On Android 12 this service's own context stays in the
+     * language it started with, so a later choice is read through AppLanguage (I-387).
+     */
+    private String text(int id) {
+        return AppLanguage.resources(getApplication()).getString(id);
     }
 
     @Override
@@ -383,7 +412,7 @@ public final class MeshService extends Service {
 
     public String send(Network network, RadioProtocol.Destination destination, String body) {
         Session session = sessions.get(network);
-        if (!chatRulesAccepted()) return session.rejectSend(getString(R.string.chat_rules_required_to_send));
+        if (!chatRulesAccepted()) return session.rejectSend(text(R.string.chat_rules_required_to_send));
         if (!session.ready) return session.rejectSend(Text.t("text_connect_radio_first", "Connect the %1$s radio first.", network.label()));
         if (isBlank(body)) return session.rejectSend(Text.t("text_enter_message", "Enter a message."));
         if (destination == null) return session.rejectSend(Text.t("text_choose_destination_on", "Choose a destination on %1$s.", network.label()));
@@ -397,7 +426,7 @@ public final class MeshService extends Service {
         }
         if (current == null) return session.rejectSend(Text.t("text_choose_current_destination_on", "Choose a current destination on %1$s.", network.label()));
         if (moderation.blocksDestination(network, current)) {
-            return session.rejectSend(getString(R.string.chat_blocked_destination));
+            return session.rejectSend(text(R.string.chat_blocked_destination));
         }
 
         long generation = session.generation;
