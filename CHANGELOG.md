@@ -2,7 +2,7 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
-## 0.2.9 (version code 20), in progress
+## 0.2.9 (version code 20), 2026-12-21
 
 - Mark channels and direct contacts as favourites on Meshtastic and MeshCore. Favourites come first when choosing a destination. The Favourites filter in Messages shows just their messages.
 - Open Conversations in Messages to see unread counts and pick a conversation to read. The Messages tab shows the total, leaving out muted channels.
