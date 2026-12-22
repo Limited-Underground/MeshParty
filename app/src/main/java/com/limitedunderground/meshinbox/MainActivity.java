@@ -41,6 +41,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -171,6 +172,9 @@ public final class MainActivity extends Activity {
     private static final String FAVOURITES = "Favourites";
     private String filter;
     private boolean browsing;
+    // The filter chips hide while the keyboard is open, so more messages show above it (D-365).
+    private View filterBar;
+    private boolean typing;
     private String threadKey;
     private boolean resumed;
     private Button messagesTab;
@@ -245,6 +249,8 @@ public final class MainActivity extends Activity {
             Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             int keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom;
             view.setPadding(safe.left, safe.top, safe.right, Math.max(safe.bottom, keyboard));
+            typing = keyboard > 0;
+            if (filterBar != null) filterBar.setVisibility(typing ? View.GONE : View.VISIBLE);
             return insets;
         });
         root.setFocusableInTouchMode(true);
@@ -403,6 +409,7 @@ public final class MainActivity extends Activity {
         statuses.clear();
         routes.clear();
         composer = null;
+        filterBar = null;
         LinearLayout header = vertical();
         padding(header, 16, 10, 16, 0);
         root.addView(header);
@@ -423,18 +430,21 @@ public final class MainActivity extends Activity {
         brand.addView(feedback);
         header.addView(brand);
 
+        // One line of radio status instead of two cards gives the chat its room back (D-365).
         LinearLayout overview = horizontal();
+        overview.setBaselineAligned(false);
         for (Network network : Network.values()) {
-            LinearLayout card = vertical();
-            padding(card, 10, 6, 10, 6);
-            card.setBackground(box(surface, border, 10));
-            card.addView(label(network.label(), 13, networkInk(network), true));
+            LinearLayout pair = horizontal();
+            pair.setGravity(Gravity.CENTER_VERTICAL);
+            pair.addView(label(network.label() + " · ", 12, networkInk(network), true));
             TextView status = label(getString(R.string.text_status_offline), 12, muted, false);
-            card.addView(status);
+            status.setSingleLine(false);
+            status.setMaxLines(2);
+            pair.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
             statuses.put(network, status);
-            addEqual(overview, card, network == Network.MESHCORE ? 8 : 0);
+            addEqual(overview, pair, network == Network.MESHCORE ? 8 : 0);
         }
-        header.addView(overview, withTop(10));
+        header.addView(overview, withTop(6));
 
         LinearLayout navigation = horizontal();
         for (Screen tab : Screen.values()) {
@@ -482,25 +492,36 @@ public final class MainActivity extends Activity {
         return button;
     }
 
+    private void chip(LinearLayout row, Button button, int start) {
+        padding(button, 12, 3, 12, 3);
+        button.setMaxLines(1);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.setMarginStart(dp(start));
+        row.addView(button, params);
+    }
+
     private void buildMessages() {
         if (threadKey == null) {
-            LinearLayout filters = horizontal();
-            padding(filters, 16, 5, 16, 4);
-            addEqual(filters, inboxFilter("All", getString(R.string.filter_all)), 0);
-            for (Network network : Network.values()) {
-                addEqual(filters, inboxFilter(network.label(), network.label()), 6);
-            }
-            content.addView(filters);
-            LinearLayout choices = horizontal();
-            padding(choices, 16, 0, 16, 4);
-            addEqual(choices, inboxFilter(FAVOURITES, getString(R.string.favourites)), 0);
-            Button conversations = button(getString(browsing ? R.string.back_to_inbox : R.string.conversations), surface, ink);
+            // All filters in one row that scrolls sideways, instead of two rows of buttons (D-365, I-448).
+            HorizontalScrollView bar = new HorizontalScrollView(this);
+            bar.setHorizontalScrollBarEnabled(false);
+            LinearLayout chips = horizontal();
+            padding(chips, 16, 5, 16, 4);
+            chip(chips, inboxFilter("All", getString(R.string.filter_all)), 0);
+            for (Network network : Network.values()) chip(chips, inboxFilter(network.label(), network.label()), 6);
+            chip(chips, inboxFilter(FAVOURITES, getString(R.string.favourites)), 6);
+            Button conversations = button(getString(browsing ? R.string.back_to_inbox : R.string.conversations),
+                    browsing ? tint : surface, ink);
+            conversations.setSelected(browsing);
             conversations.setOnClickListener(view -> {
                 browsing = !browsing;
                 render();
             });
-            addEqual(choices, conversations, 6);
-            content.addView(choices);
+            chip(chips, conversations, 6);
+            bar.addView(chips);
+            content.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+            filterBar = bar;
+            if (typing) bar.setVisibility(View.GONE);
         } else {
             threadHeader = vertical();
             padding(threadHeader, 16, 5, 16, 4);
