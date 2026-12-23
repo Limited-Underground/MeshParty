@@ -551,5 +551,5 @@
     <string name="unread_description">%1$s, broj nepročitanih poruka %2$d</string>
     <string name="whats_new_0_2_9">• Označite omiljene kanale i kontakte u Podešavanjima ili pri izboru odredišta. Prikazuju se prvi na obe mreže.\n• U Porukama izaberite filter Omiljeni ili otvorite Razgovore da biste videli broj nepročitanih poruka.\n• Kada otvorite razgovor, njegov brojač se vraća na nulu. Kanali bez zvuka ne ulaze u ukupan broj.</string>
     <string name="dialog_cancel">Otkaži</string>
-    <string name="dialog_ok">Potvrdi</string>
+    <string name="dialog_ok">U redu</string>
 </resources>
