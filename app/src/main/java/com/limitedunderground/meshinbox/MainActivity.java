@@ -252,7 +252,11 @@ public final class MainActivity extends Activity {
             int keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom;
             view.setPadding(safe.left, safe.top, safe.right, Math.max(safe.bottom, keyboard));
             typing = keyboard > 0;
-            if (filterBar != null) filterBar.setVisibility(typing ? View.GONE : View.VISIBLE);
+            if (filterBar != null) {
+                filterBar.setVisibility(typing ? View.GONE : View.VISIBLE);
+                View shown = filterBar;
+                if (!typing) shown.post(() -> shown.scrollTo(filterScroll, 0));
+            }
             return insets;
         });
         root.setFocusableInTouchMode(true);
@@ -522,7 +526,10 @@ public final class MainActivity extends Activity {
             });
             chip(chips, conversations, 6);
             bar.addView(chips);
-            bar.setOnScrollChangeListener((view, x, y, oldX, oldY) -> filterScroll = x);
+            // A hidden row (keyboard open) is not laid out and reports 0; keep the last real position.
+            bar.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
+                if (view.isShown()) filterScroll = x;
+            });
             int restore = filterScroll;
             bar.post(() -> bar.scrollTo(restore, 0));
             content.addView(bar, new LinearLayout.LayoutParams(-1, -2));
