@@ -174,6 +174,8 @@ public final class MainActivity extends Activity {
     private boolean browsing;
     // The filter chips hide while the keyboard is open, so more messages show above it (D-365).
     private View filterBar;
+    // Where the chip row was scrolled, so a tap (which redraws the screen) keeps the tapped chip in view.
+    private int filterScroll;
     private boolean typing;
     private String threadKey;
     private boolean resumed;
@@ -439,7 +441,8 @@ public final class MainActivity extends Activity {
             pair.addView(label(network.label() + " · ", 12, networkInk(network), true));
             TextView status = label(getString(R.string.text_status_offline), 12, muted, false);
             status.setSingleLine(false);
-            status.setMaxLines(2);
+            // Longer statuses in some languages wrap rather than lose a line.
+            status.setMaxLines(4);
             pair.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
             statuses.put(network, status);
             addEqual(overview, pair, network == Network.MESHCORE ? 8 : 0);
@@ -519,6 +522,9 @@ public final class MainActivity extends Activity {
             });
             chip(chips, conversations, 6);
             bar.addView(chips);
+            bar.setOnScrollChangeListener((view, x, y, oldX, oldY) -> filterScroll = x);
+            int restore = filterScroll;
+            bar.post(() -> bar.scrollTo(restore, 0));
             content.addView(bar, new LinearLayout.LayoutParams(-1, -2));
             filterBar = bar;
             if (typing) bar.setVisibility(View.GONE);

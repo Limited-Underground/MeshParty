@@ -275,6 +275,8 @@ public class LanguageLayoutTest {
         // Chips in a sideways-scrolling row (the Messages filters, D-365) may start past the edge.
         if (!insideHorizontalScroll(view)) {
             assertTrue(label + " runs off the screen", location[0] >= 0 && location[0] + view.getWidth() <= width + 1);
+        } else {
+            assertTrue(label + " is wider than the screen", view.getWidth() <= width + 1);
         }
         if (singleLine) assertEquals(label + " wraps", 1, lines);
     }
