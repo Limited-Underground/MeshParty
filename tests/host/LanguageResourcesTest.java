@@ -81,6 +81,9 @@ public final class LanguageResourcesTest {
         int calls = 0;
         for (Path source : sources) {
             String code = Files.readString(source, StandardCharsets.UTF_8);
+            // Android's own button labels do not follow the per-app language on every phone (I-449).
+            check(!code.contains("android.R.string."), source.getFileName()
+                    + ": uses the app's own dialog_ok and dialog_cancel, not android.R.string");
             int indirect = code.split("Text\\.t\\(key, english\\)", -1).length - 1;
             int all = code.split("Text\\.t\\(", -1).length - 1 - indirect;
             int matched = 0;

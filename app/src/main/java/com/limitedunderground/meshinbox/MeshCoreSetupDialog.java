@@ -80,7 +80,7 @@ final class MeshCoreSetupDialog {
         form.addView(status);
 
         dialog = builder.setTitle(R.string.meshcore_setup_title).setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.setup_save, null).create();
         dialog.setOnShowListener(shown -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(view -> save()));
@@ -102,7 +102,7 @@ final class MeshCoreSetupDialog {
                     preset = which == 0 ? null : presets.get(which - 1);
                     picker.dismiss();
                     refresh();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+                }).setNegativeButton(R.string.dialog_cancel, null).show();
     }
 
     private void chooseAdvert() {
@@ -114,7 +114,7 @@ final class MeshCoreSetupDialog {
                     advert = values[which];
                     picker.dismiss();
                     refresh();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+                }).setNegativeButton(R.string.dialog_cancel, null).show();
     }
 
     private String advertLabel(MeshCoreSetup.Advert value) {
@@ -150,7 +150,7 @@ final class MeshCoreSetupDialog {
             return;
         }
         new AlertDialog.Builder(activity).setTitle(R.string.setup_band_title).setMessage(warning)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.setup_band_confirm, (confirm, which) -> send(request))
                 .show();
     }

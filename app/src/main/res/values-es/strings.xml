@@ -550,4 +550,6 @@
     <string name="unread_count">%1$s (%2$d)</string>
     <string name="unread_description">%1$s, %2$d sin leer</string>
     <string name="whats_new_0_2_9">• Marca tus canales y contactos favoritos en Ajustes o al elegir un destino. Aparecen primero en ambas redes.\n• En Mensajes, filtra por Favoritos o abre Conversaciones para ver cuántos mensajes quedan sin leer.\n• Al abrir una conversación, su contador vuelve a cero. Los canales silenciados no se incluyen en el total.</string>
+    <string name="dialog_cancel">Cancelar</string>
+    <string name="dialog_ok">Aceptar</string>
 </resources>
