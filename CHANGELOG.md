@@ -2,6 +2,10 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
+## 0.2.10, in progress
+
+- More room for messages: the Messages filters (All, Meshtastic, MeshCore, Favourites, Conversations) sit in one row that scrolls sideways, the radio status is one line under the title, and the filters hide while you type.
+
 ## 0.2.9 (version code 20), 2026-12-21
 
 - Mark channels and direct contacts as favourites on Meshtastic and MeshCore. Favourites come first when choosing a destination. The Favourites filter in Messages shows just their messages.
