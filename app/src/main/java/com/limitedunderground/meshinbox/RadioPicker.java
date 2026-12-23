@@ -121,7 +121,7 @@ public final class RadioPicker {
 
         dialog = builder.setTitle(activity.getString(R.string.picker_title, network.label()))
                 .setView(content)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setNeutralButton(R.string.picker_scan_again, null)
                 .create();
         dialog.setOnDismissListener(dismissed -> {

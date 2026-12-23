@@ -309,7 +309,7 @@ public final class MainActivity extends Activity {
         startupDialog = new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.whats_new_title, series + ".x"))
                 .setMessage(text)
-                .setPositiveButton(android.R.string.ok, null)
+                .setPositiveButton(R.string.dialog_ok, null)
                 .create();
         startupDialog.setOnDismissListener(closed -> {
             startupDialog = null;
@@ -769,7 +769,7 @@ public final class MainActivity extends Activity {
         List<String> replies = quickReplies();
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.quick_replies)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setNeutralButton(R.string.quick_replies_edit, (window, choice) -> showQuickReplyList());
         if (replies.isEmpty()) {
             dialog.setMessage(R.string.quick_replies_empty);
@@ -788,7 +788,7 @@ public final class MainActivity extends Activity {
         List<String> replies = quickReplies();
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.quick_replies_edit_title)
-                .setNegativeButton(android.R.string.ok, null)
+                .setNegativeButton(R.string.dialog_ok, null)
                 .setPositiveButton(R.string.quick_reply_add, (window, choice) -> editQuickReply(-1));
         if (replies.isEmpty()) dialog.setMessage(R.string.quick_replies_none);
         else dialog.setItems(replies.toArray(new CharSequence[0]), (window, position) -> editQuickReply(position));
@@ -822,7 +822,7 @@ public final class MainActivity extends Activity {
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle(index < 0 ? R.string.quick_reply_new : R.string.quick_reply_change)
                 .setView(body)
-                .setNegativeButton(android.R.string.cancel, (window, choice) -> showQuickReplyList())
+                .setNegativeButton(R.string.dialog_cancel, (window, choice) -> showQuickReplyList())
                 .setPositiveButton(R.string.quick_reply_save, null);
         if (index >= 0) {
             builder.setNeutralButton(R.string.quick_reply_delete, (window, choice) -> {
@@ -888,7 +888,7 @@ public final class MainActivity extends Activity {
                 refresh();
             });
         }
-        dialog.setPositiveButton(android.R.string.ok, null).show();
+        dialog.setPositiveButton(R.string.dialog_ok, null).show();
     }
 
     private void pickDestination(Network network) {
@@ -909,7 +909,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(getString(R.string.destination_title, network.label()))
                 .setItems(names, (dialog, position) -> chooseTarget(network, state.address(), items.get(position).target()))
                 .setNeutralButton(R.string.favourites, (dialog, which) -> showFavourites(items))
-                .setNegativeButton(android.R.string.cancel, null).show();
+                .setNegativeButton(R.string.dialog_cancel, null).show();
     }
 
     private void chooseTarget(Network network, String address, Destination destination) {
@@ -947,7 +947,7 @@ public final class MainActivity extends Activity {
         }
         if (target.destination().channel() && preferences.getBoolean("confirm_channel", false)) {
             new AlertDialog.Builder(this).setTitle(getString(R.string.send_to_confirm, destinationLabel(target.destination())))
-                    .setMessage(network.label()).setNegativeButton(android.R.string.cancel, null)
+                    .setMessage(network.label()).setNegativeButton(R.string.dialog_cancel, null)
                     .setPositiveButton(R.string.send, (dialog, which) -> send(network, target, text)).show();
         } else {
             send(network, target, text);
@@ -1298,7 +1298,7 @@ public final class MainActivity extends Activity {
         clear.setOnClickListener(view -> new AlertDialog.Builder(this)
                 .setTitle(R.string.clear_diagnostics)
                 .setMessage(R.string.clear_diagnostics_confirmation)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.clear_diagnostics_action, (dialog, action) -> {
                     MeshDiagnostics.clear();
                     notifyUser(getString(R.string.diagnostics_cleared));
@@ -1446,7 +1446,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.contact_add)
                 .setMessage(getString(R.string.contact_add_confirm, contact.label(), network.label()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.contact_add_button, (dialog, which) -> {
                     String problem = service == null ? getString(R.string.service_starting) : service.addContact(contact);
                     if (problem != null) notifyUser(problem);
@@ -1470,7 +1470,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.channel_share_choose)
                 .setItems(names, (dialog, which) -> showChannelCode(shares.get(which)))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .show();
     }
 
@@ -1504,7 +1504,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(scroller)
-                .setNegativeButton(android.R.string.ok, null)
+                .setNegativeButton(R.string.dialog_ok, null)
                 .setPositiveButton(R.string.channel_share_link, (dialog, which) -> {
                     Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_TEXT, link);
@@ -1544,7 +1544,7 @@ public final class MainActivity extends Activity {
                 .setTitle(title)
                 .setView(body)
                 .setNeutralButton(R.string.channel_scan, null)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.channel_join_next, null)
                 .create();
         dialog.setOnShowListener(shown -> {
@@ -1593,7 +1593,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.channel_join)
                 .setMessage(message)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.channel_join_add, (dialog, which) -> {
                     String problem = service == null ? getString(R.string.service_starting) : service.joinChannel(offer);
                     if (problem != null) notifyUser(problem);
@@ -1619,7 +1619,7 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.channel_create)
                 .setView(body)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.channel_join_next, null)
                 .create();
         dialog.setOnShowListener(shown -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -1643,7 +1643,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.channel_create)
                 .setMessage(getString(R.string.channel_create_confirm, channel.name(), network.label()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.channel_create_button, (dialog, which) -> {
                     String problem = service == null ? getString(R.string.service_starting) : service.joinChannel(offer);
                     if (problem != null) {
@@ -1694,7 +1694,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.channel_leave_choose)
                 .setItems(names, (dialog, which) -> confirmChannelLeave(network, channels.get(which)))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .show();
     }
 
@@ -1702,7 +1702,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.channel_leave)
                 .setMessage(getString(R.string.channel_leave_confirm, channel.name(), network.label()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.channel_leave_button, (dialog, which) -> {
                     String problem = service == null ? getString(R.string.service_starting) : service.leaveChannel(network, channel);
                     if (problem != null) notifyUser(problem);
@@ -1761,9 +1761,9 @@ public final class MainActivity extends Activity {
                 .setTitle(getString(R.string.chat_rules_version, MeshService.CHAT_RULES_VERSION))
                 .setMessage(R.string.chat_rules_text);
         if (service == null || service.chatRulesAccepted()) {
-            dialog.setPositiveButton(android.R.string.ok, null);
+            dialog.setPositiveButton(R.string.dialog_ok, null);
         } else {
-            dialog.setNegativeButton(android.R.string.cancel, null);
+            dialog.setNegativeButton(R.string.dialog_cancel, null);
             dialog.setPositiveButton(R.string.chat_rules_accept, (window, choice) -> {
                 if (service == null) {
                     notifyUser(getString(R.string.chat_safety_unavailable));
@@ -1793,7 +1793,7 @@ public final class MainActivity extends Activity {
                     else if (action == R.string.mute_channel) confirmMuteChannel(message);
                     else chooseReportReason(message, action == R.string.report_sender);
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .show();
     }
 
@@ -1801,7 +1801,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.block_sender)
                 .setMessage(getString(R.string.block_sender_confirm, message.author(), message.network().label()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.block_sender, (dialog, choice) -> {
                     if (service == null || !service.blockSender(message)) {
                         notifyUser(getString(R.string.chat_safety_unavailable));
@@ -1815,7 +1815,7 @@ public final class MainActivity extends Activity {
                 .setTitle(R.string.block_channel_sender_name)
                 .setMessage(getString(R.string.block_channel_sender_name_confirm,
                         message.author(), message.replyTo().label()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.block_sender, (dialog, choice) -> {
                     if (service == null || !service.blockSenderName(message)) {
                         notifyUser(getString(R.string.chat_safety_unavailable));
@@ -1829,7 +1829,7 @@ public final class MainActivity extends Activity {
                 .setTitle(R.string.mute_channel)
                 .setMessage(getString(R.string.mute_channel_confirm,
                         message.replyTo().label(), message.network().label()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.mute_channel, (dialog, choice) -> {
                     if (service == null || !service.muteChannel(message)) {
                         notifyUser(getString(R.string.chat_safety_unavailable));
@@ -1847,7 +1847,7 @@ public final class MainActivity extends Activity {
         List<BlockedSenderName> names = service.blockedSenderNames();
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.blocked_senders)
-                .setNegativeButton(android.R.string.ok, null);
+                .setNegativeButton(R.string.dialog_ok, null);
         if (senders.isEmpty() && names.isEmpty()) {
             dialog.setMessage(R.string.blocked_senders_empty);
         } else {
@@ -1870,7 +1870,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.unblock_sender)
                 .setMessage(getString(R.string.unblock_sender_confirm, sender.label(), sender.network().label()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.unblock_sender, (dialog, choice) -> {
                     if (service == null) notifyUser(getString(R.string.chat_safety_unavailable));
                     else service.unblockSender(sender);
@@ -1883,7 +1883,7 @@ public final class MainActivity extends Activity {
                 .setTitle(R.string.unblock_sender)
                 .setMessage(getString(R.string.unblock_channel_sender_name_confirm,
                         sender.label(), sender.channelLabel()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.unblock_sender, (dialog, choice) -> {
                     if (service == null) notifyUser(getString(R.string.chat_safety_unavailable));
                     else service.unblockSenderName(sender);
@@ -1899,7 +1899,7 @@ public final class MainActivity extends Activity {
         List<MutedChannel> channels = service.mutedChannels();
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.muted_channels)
-                .setNegativeButton(android.R.string.ok, null);
+                .setNegativeButton(R.string.dialog_ok, null);
         if (channels.isEmpty()) {
             dialog.setMessage(R.string.muted_channels_empty);
         } else {
@@ -1916,7 +1916,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.unmute_channel)
                 .setMessage(getString(R.string.unmute_channel_confirm, channel.label(), channel.network().label()))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.unmute_channel, (dialog, choice) -> {
                     if (service == null) notifyUser(getString(R.string.chat_safety_unavailable));
                     else service.unmuteChannel(channel);
@@ -1936,7 +1936,7 @@ public final class MainActivity extends Activity {
                 .setTitle(R.string.report_reason_title)
                 .setItems(labels, (dialog, position) ->
                         showReportReview(new ReportReview(message, reportSender, reasons[position])))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .show();
     }
 
@@ -1975,7 +1975,7 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.report_review_title)
                 .setView(scroller)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.report_submit, null)
                 .create();
         reportDialog = dialog;
@@ -2002,7 +2002,7 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle(R.string.report_sent_title)
                     .setMessage(getString(R.string.report_sent_receipt, result.receipt()))
-                    .setPositiveButton(android.R.string.ok, null)
+                    .setPositiveButton(R.string.dialog_ok, null)
                     .show();
             return;
         }
@@ -2116,7 +2116,7 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.privacy_policy)
                 .setView(policy)
-                .setPositiveButton(android.R.string.ok, null)
+                .setPositiveButton(R.string.dialog_ok, null)
                 .create();
         dialog.setOnDismissListener(closed -> policy.destroy());
         policy.loadDataWithBaseURL(null, html.toString(), "text/html", "UTF-8", null);
@@ -2143,7 +2143,7 @@ public final class MainActivity extends Activity {
                     preferences.edit().putString(key, options.get(which)).apply();
                     dialog.dismiss();
                     changed.run();
-                }).setNegativeButton(android.R.string.cancel, null).show());
+                }).setNegativeButton(R.string.dialog_cancel, null).show());
         group.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -2164,7 +2164,7 @@ public final class MainActivity extends Activity {
                         if (service != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                             service.languageChanged();
                         }
-                    }).setNegativeButton(android.R.string.cancel, null).show();
+                    }).setNegativeButton(R.string.dialog_cancel, null).show();
         });
         group.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }

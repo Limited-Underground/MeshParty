@@ -131,7 +131,7 @@ final class FeedbackDialog {
         scroll = new ScrollView(context);
         scroll.addView(content);
         dialog = builder.setTitle(R.string.feedback_title).setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.feedback_send_direct, null).create();
         dialog.setCanceledOnTouchOutside(false);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -278,7 +278,7 @@ final class FeedbackDialog {
         Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
         negative.setVisibility(accepting ? View.GONE : View.VISIBLE);
         negative.setEnabled(!sending);
-        negative.setText(reviewing ? R.string.feedback_edit : android.R.string.cancel);
+        negative.setText(reviewing ? R.string.feedback_edit : R.string.dialog_cancel);
     }
 
     private void showStatus(int resource, Object... args) {
