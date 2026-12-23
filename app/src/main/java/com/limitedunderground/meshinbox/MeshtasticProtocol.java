@@ -176,7 +176,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         try {
             receive(Proto.parse(frame));
         } catch (MalformedProtobuf ignored) {
-            events.notice(Text.t("text_mt_unreadable", "Meshtastic returned an unreadable packet."));
+            events.notice(() -> Text.t("text_mt_unreadable", "Meshtastic returned an unreadable packet."));
         }
         if (link != null) link.read();
     }
@@ -227,7 +227,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             Proto queue = frame.message(11);
             long packetId = queue.number(4);
             if (queue.number(1) != 0 && pending.remove(packetId) != null) {
-                events.notice(Text.t("text_mt_queue_rejected", "The Meshtastic radio rejected a queued message."));
+                events.notice(() -> Text.t("text_mt_queue_rejected", "The Meshtastic radio rejected a queued message."));
                 events.delivery(packetId, FAILED);
             } else if (queue.number(1) == 0 && pending.containsKey(packetId)) {
                 events.delivery(packetId, SENT);
@@ -479,16 +479,16 @@ final class MeshtasticProtocol implements RadioProtocol {
             // The channel message went out, but no relay was heard. That is not a failure.
             events.delivery(requestId, SENT);
         } else if (error != 0) {
-            events.notice(Text.t("text_mt_send_failed", "Meshtastic reported a send failure (routing code %1$d).", error));
+            events.notice(() -> Text.t("text_mt_send_failed", "Meshtastic reported a send failure (routing code %1$d).", error));
             events.delivery(requestId, FAILED);
         } else if (route.number() == BROADCAST) {
-            events.notice(Text.t("text_mt_relay_ack", "Meshtastic reported a channel relay acknowledgement."));
+            events.notice(() -> Text.t("text_mt_relay_ack", "Meshtastic reported a channel relay acknowledgement."));
             events.delivery(requestId, SENT);
         } else if (proof == 1) {
-            events.notice(Text.t("text_mt_verified_ack", "Meshtastic verified the recipient's acknowledgement."));
+            events.notice(() -> Text.t("text_mt_verified_ack", "Meshtastic verified the recipient's acknowledgement."));
             events.delivery(requestId, DELIVERED);
         } else {
-            events.notice(Text.t("text_mt_ack", "Meshtastic reported an acknowledgement."));
+            events.notice(() -> Text.t("text_mt_ack", "Meshtastic reported an acknowledgement."));
             events.delivery(requestId, DELIVERED);
         }
     }
@@ -645,12 +645,12 @@ final class MeshtasticProtocol implements RadioProtocol {
         endContact();
         Peer known = peers.get(added.nodeNumber());
         updatePeer(added.nodeNumber(), Proto.parse(added.user()), known == null ? 0 : known.channel(), false);
-        if (events != null) events.notice(Text.t("text_contact_added", "Contact %1$s added to your radio.", added.label()));
+        if (events != null) events.notice(() -> Text.t("text_contact_added", "Contact %1$s added to your radio.", added.label()));
     }
 
     private void failContact(String reason) {
         endContact();
-        if (events != null) events.notice(reason);
+        if (events != null) events.notice(() -> reason);
     }
 
     private void endContact() {
@@ -858,7 +858,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             failJoin(Text.t("text_join_not_kept", "The radio did not keep the channel %1$s.", expected.name()));
             return;
         }
-        if (events != null) events.notice(Text.t("text_join_added", "Channel %1$s added to your radio.", expected.name()));
+        if (events != null) events.notice(() -> Text.t("text_join_added", "Channel %1$s added to your radio.", expected.name()));
         if (joinWrites.isEmpty()) {
             joinStep = JoinStep.IDLE;
             joinRequests.clear();
@@ -870,7 +870,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         joinWrites.clear();
         joinRequests.clear();
         joinChecks.clear();
-        if (events != null) events.notice(reason);
+        if (events != null) events.notice(() -> reason);
     }
 
     /** The channels the user may leave (0.2.7): every secondary channel; never the primary. */
@@ -953,14 +953,14 @@ final class MeshtasticProtocol implements RadioProtocol {
         clearLeave();
         if (events != null) {
             if (removed) events.channelRemoved(channelId(slot));
-            events.notice(removed ? Text.t("text_leave_removed", "Channel %1$s removed from your radio.", name)
+            events.notice(() -> removed ? Text.t("text_leave_removed", "Channel %1$s removed from your radio.", name)
                     : Text.t("text_leave_not_removed", "The radio still has the channel %1$s.", name));
         }
     }
 
     private void failLeave(String reason) {
         clearLeave();
-        if (events != null) events.notice(reason);
+        if (events != null) events.notice(() -> reason);
     }
 
     private void clearLeave() {

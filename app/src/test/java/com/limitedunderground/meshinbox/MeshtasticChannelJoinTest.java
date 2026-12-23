@@ -327,7 +327,7 @@ public class MeshtasticChannelJoinTest {
         @Override public void ready() { ready = true; }
         @Override public void destinations(List<RadioProtocol.Destination> list) { destinations = list; }
         @Override public void message(RadioProtocol.Destination replyTo, String senderId, String author, String body, long time) { }
-        @Override public void notice(String information) { notice = information; }
+        @Override public void notice(java.util.function.Supplier<String> information) { notice = information.get(); }
         @Override public void failed(String information) { throw new AssertionError(information); }
     }
 }

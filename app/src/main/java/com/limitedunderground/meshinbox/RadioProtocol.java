@@ -61,7 +61,8 @@ public interface RadioProtocol {
          */
         void message(Destination replyTo, String senderId, String author, String body,
                      long timestampMillis);
-        void notice(String information);
+        /** Supplies the text each time it is shown, so it follows the app language (I-451). */
+        void notice(java.util.function.Supplier<String> information);
         void failed(String information);
         /** A sent message moved on: SENT, DELIVERED or FAILED. */
         default void delivery(long sendId, int state) {}

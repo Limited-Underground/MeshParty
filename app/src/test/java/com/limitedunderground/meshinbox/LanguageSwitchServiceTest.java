@@ -30,4 +30,18 @@ public class LanguageSwitchServiceTest {
         service.onConfigurationChanged(service.getApplication().getResources().getConfiguration());
         assertEquals("Funkverbindungen", notifications.getNotificationChannel("connected_radios").getName().toString());
     }
+
+    /** I-451: a notice shown on the Radios card follows a later language switch. */
+    @Test public void radioNoticeFollowsTheLanguage() {
+        RuntimeEnvironment.setQualifiers("en");
+        MeshService service = Robolectric.setupService(MeshService.class);
+        // Without the Nearby devices permission, connecting leaves a notice and touches no radio.
+        service.connect(MeshService.Network.MESHTASTIC, null);
+        assertEquals("Allow Nearby devices to connect to this radio.", service.notice(MeshService.Network.MESHTASTIC));
+
+        RuntimeEnvironment.setQualifiers("de");
+        service.onConfigurationChanged(service.getApplication().getResources().getConfiguration());
+        assertEquals("Erlaube „Geräte in der Nähe“, um dich mit diesem Funkgerät zu verbinden.",
+                service.notice(MeshService.Network.MESHTASTIC));
+    }
 }
