@@ -46,7 +46,7 @@ public final class BleTransport implements RadioProtocol.Link {
     // A read has no frame. Each write and each delivered read/notification is one protocol frame.
     private record Operation(byte[] frame) {
         boolean isRead() { return frame == null; }
-        String description() { return isRead() ? Text.t("text_ble_reading", "Reading from the radio") : Text.t("text_ble_writing", "Writing to the radio"); }
+        static String describe(boolean read) { return read ? Text.t("text_ble_reading", "Reading from the radio") : Text.t("text_ble_writing", "Writing to the radio"); }
     }
 
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
@@ -159,7 +159,9 @@ public final class BleTransport implements RadioProtocol.Link {
         if (stage != Stage.READY || active != null || pending.isEmpty()) return;
         active = pending.removeFirst();
         Operation operation = active;
-        startOperation(operation::description,
+        boolean isRead = operation.isRead();
+        // Holds no frame: a failure text may be kept long after the link closes.
+        startOperation(() -> Operation.describe(isRead),
             firstOperation ? FIRST_OPERATION_TIMEOUT_MS : OPERATION_TIMEOUT_MS,
             operation.isRead() ? Event.GATT_READ_FAILED : Event.GATT_WRITE_FAILED,
             () -> operation.isRead() ? startStatus(gatt.readCharacteristic(rx)) : writeFrame(operation.frame()));
@@ -310,8 +312,7 @@ public final class BleTransport implements RadioProtocol.Link {
             || !(read ? rx : tx).getUuid().equals(characteristic.getUuid())) return;
         if (status != BluetoothGatt.GATT_SUCCESS) {
             MeshDiagnostics.record(read ? Event.GATT_READ_FAILED : Event.GATT_WRITE_FAILED, radio, status);
-            Operation failed = active;
-            fail(() -> statusReason(Text.t("text_ble_failed", "%1$s failed", failed.description()), status));
+            fail(() -> statusReason(Text.t("text_ble_failed", "%1$s failed", Operation.describe(read)), status));
             return;
         }
         active = null;

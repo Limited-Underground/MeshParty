@@ -855,12 +855,13 @@ final class MeshtasticProtocol implements RadioProtocol {
     private void confirmJoin(int slot) {
         ChannelLink.Channel expected = joinWrites.remove(slot);
         if (expected == null) return;
+        String name = expected.name(); // The notices keep the name, not the key.
         Channel stored = channels.get(slot);
         if (stored == null || !expected.same(stored.name(), stored.psk())) {
-            failJoin(() -> Text.t("text_join_not_kept", "The radio did not keep the channel %1$s.", expected.name()));
+            failJoin(() -> Text.t("text_join_not_kept", "The radio did not keep the channel %1$s.", name));
             return;
         }
-        if (events != null) events.notice(() -> Text.t("text_join_added", "Channel %1$s added to your radio.", expected.name()));
+        if (events != null) events.notice(() -> Text.t("text_join_added", "Channel %1$s added to your radio.", name));
         if (joinWrites.isEmpty()) {
             joinStep = JoinStep.IDLE;
             joinRequests.clear();
