@@ -2,11 +2,17 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
-## 0.2.9 (version code 20), in progress
+## 0.2.10, in progress
+
+- More room for messages: the Messages filters (All, Meshtastic, MeshCore, Favourites, Conversations) sit in one row that scrolls sideways, the radio status is one line under the title, and the filters hide while you type.
+
+## 0.2.9 (version code 20), 2026-12-21
 
 - Mark channels and direct contacts as favourites on Meshtastic and MeshCore. Favourites come first when choosing a destination. The Favourites filter in Messages shows just their messages.
 - Open Conversations in Messages to see unread counts and pick a conversation to read. The Messages tab shows the total, leaving out muted channels.
 - Favourites and unread counts stay on the phone across restarts and are excluded from Android backup. Nothing changes on the radios.
+- After a change of app language, the names of MeshParty's notification categories in Android's settings follow the new language straight away (the categories are renamed, so their settings are kept). On Android 12, the two messages that refuse a send (chat rules not accepted, destination blocked) also follow the new language without a restart (I-387).
+- MeshCore: a channel mute is kept with the channel that was muted (its slot and name). Before, if another app put a different channel in the same slot, the new channel was muted too and its messages were hidden (I-356).
 
 ## 0.2.8 (version code 19), 2026-12-14
 

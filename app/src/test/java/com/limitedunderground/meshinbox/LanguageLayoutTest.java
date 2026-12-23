@@ -272,8 +272,20 @@ public class LanguageLayoutTest {
                 needed <= view.getHeight() + 1);
         int[] location = new int[2];
         view.getLocationInWindow(location);
-        assertTrue(label + " runs off the screen", location[0] >= 0 && location[0] + view.getWidth() <= width + 1);
+        // Chips in a sideways-scrolling row (the Messages filters, D-365) may start past the edge.
+        if (!insideHorizontalScroll(view)) {
+            assertTrue(label + " runs off the screen", location[0] >= 0 && location[0] + view.getWidth() <= width + 1);
+        } else {
+            assertTrue(label + " is wider than the screen", view.getWidth() <= width + 1);
+        }
         if (singleLine) assertEquals(label + " wraps", 1, lines);
+    }
+
+    private static boolean insideHorizontalScroll(View view) {
+        for (android.view.ViewParent parent = view.getParent(); parent != null; parent = parent.getParent()) {
+            if (parent instanceof android.widget.HorizontalScrollView) return true;
+        }
+        return false;
     }
 
     private static View find(View view, String text) {
