@@ -223,7 +223,7 @@ public final class MeshService extends Service {
                     if (session.active) {
                         MeshDiagnostics.record(Event.GATT_SETUP_FAILED, session.radio);
                         session.deactivate(() -> Text.t("text_status_service_unavailable", "Bluetooth service unavailable"));
-                        session.notice = Text.t("text_notice_check_permission", "Open MeshParty and check Nearby devices permission.");
+                        session.notice = () -> Text.t("text_notice_check_permission", "Open MeshParty and check Nearby devices permission.");
                     }
                 }
                 publishRadioState();
@@ -338,7 +338,7 @@ public final class MeshService extends Service {
     }
 
     public String notice(Network network) {
-        return sessions.get(network).notice;
+        return sessions.get(network).notice.get();
     }
 
     public void addListener(Runnable listener) {
@@ -355,7 +355,7 @@ public final class MeshService extends Service {
         MeshDiagnostics.record(Event.USER_CONNECT, session.radio);
         if (!hasConnectPermission()) {
             MeshDiagnostics.record(Event.GATT_SETUP_FAILED, session.radio);
-            session.notice = Text.t("text_notice_allow_nearby", "Allow Nearby devices to connect to this radio.");
+            session.notice = () -> Text.t("text_notice_allow_nearby", "Allow Nearby devices to connect to this radio.");
             publish();
             return;
         }
@@ -363,7 +363,7 @@ public final class MeshService extends Service {
         String address = device.getAddress();
         for (Session other : sessions.values()) {
             if (other != session && other.active && address.equals(other.address)) {
-                session.notice = Text.t("text_notice_already_assigned", "This radio is already assigned to %1$s.", other.network.label());
+                session.notice = () -> Text.t("text_notice_already_assigned", "This radio is already assigned to %1$s.", other.network.label());
                 publish();
                 return;
             }
@@ -375,7 +375,7 @@ public final class MeshService extends Service {
             deviceName = device.getName();
         } catch (SecurityException error) {
             MeshDiagnostics.record(Event.GATT_SETUP_FAILED, session.radio);
-            session.notice = Text.t("text_notice_permission_removed", "Nearby devices permission was removed.");
+            session.notice = () -> Text.t("text_notice_permission_removed", "Nearby devices permission was removed.");
             publish();
             return;
         }
@@ -385,7 +385,7 @@ public final class MeshService extends Service {
         session.address = address;
         session.name = isBlank(deviceName) ? network.label() : deviceName;
         session.status = () -> Text.t("text_status_connecting", "Connecting…");
-        session.notice = "";
+        session.notice = () -> "";
         session.active = true;
         if (foreground) {
             session.beginConnection();
@@ -397,7 +397,7 @@ public final class MeshService extends Service {
             } catch (IllegalStateException | SecurityException error) {
                 MeshDiagnostics.record(Event.GATT_SETUP_FAILED, session.radio);
                 session.deactivate(() -> Text.t("text_status_service_unavailable", "Bluetooth service unavailable"));
-                session.notice = Text.t("text_notice_keep_open", "Keep MeshParty open while starting a radio connection.");
+                session.notice = () -> Text.t("text_notice_keep_open", "Keep MeshParty open while starting a radio connection.");
             }
         }
         publishRadioState();
@@ -406,7 +406,7 @@ public final class MeshService extends Service {
     public void disconnect(Network network) {
         Session session = sessions.get(network);
         session.disconnectByUser();
-        session.notice = "";
+        session.notice = () -> "";
         publishRadioState();
     }
 
@@ -552,10 +552,10 @@ public final class MeshService extends Service {
             return error.getMessage() == null ? Text.t("text_setup_not_taken", "The radio could not take these settings.") : error.getMessage();
         }
         session.expectedMeshCore = request;
-        session.notice = Text.t("text_setup_sending", "Sending settings to the radio…");
+        session.notice = () -> Text.t("text_setup_sending", "Sending settings to the radio…");
         session.pendingSetupTimeout = () -> {
             session.pendingSetupTimeout = null;
-            session.finishSetup(Text.t("text_setup_not_confirmed", "MeshParty could not confirm the new settings. Open Set up radio to check them."));
+            session.finishSetup(() -> Text.t("text_setup_not_confirmed", "MeshParty could not confirm the new settings. Open Set up radio to check them."));
         };
         main.postDelayed(session.pendingSetupTimeout, SETUP_CONFIRM_TIMEOUT_MS);
         publish();
@@ -575,10 +575,10 @@ public final class MeshService extends Service {
             return error.getMessage() == null ? Text.t("text_setup_not_taken", "The radio could not take these settings.") : error.getMessage();
         }
         session.expectedSetup = request;
-        session.notice = Text.t("text_setup_sending", "Sending settings to the radio…");
+        session.notice = () -> Text.t("text_setup_sending", "Sending settings to the radio…");
         session.pendingSetupTimeout = () -> {
             session.pendingSetupTimeout = null;
-            session.finishSetup(Text.t("text_setup_not_confirmed", "MeshParty could not confirm the new settings. Open Set up radio to check them."));
+            session.finishSetup(() -> Text.t("text_setup_not_confirmed", "MeshParty could not confirm the new settings. Open Set up radio to check them."));
         };
         main.postDelayed(session.pendingSetupTimeout, SETUP_CONFIRM_TIMEOUT_MS);
         publish();
@@ -618,8 +618,8 @@ public final class MeshService extends Service {
     public String joinChannel(ChannelLink.Offer offer) {
         Session session = sessions.get(network(offer));
         // Set before the radio is asked, so a failure the protocol reports at once is not overwritten.
-        String previous = session.notice;
-        session.notice = Text.t("text_join_sending", "Adding the channel to your radio…");
+        Supplier<String> previous = session.notice;
+        session.notice = () -> Text.t("text_join_sending", "Adding the channel to your radio…");
         try {
             planChannelJoin(offer);
             if (session.protocol instanceof MeshtasticProtocol meshtastic) {
@@ -673,8 +673,8 @@ public final class MeshService extends Service {
             return network == Network.MESHTASTIC ? Text.t("text_connect_meshtastic_first", "Connect the Meshtastic radio first.")
                     : Text.t("text_connect_meshcore_first", "Connect the MeshCore radio first.");
         }
-        String previous = session.notice;
-        session.notice = Text.t("text_leave_sending", "Removing the channel from your radio…");
+        Supplier<String> previous = session.notice;
+        session.notice = () -> Text.t("text_leave_sending", "Removing the channel from your radio…");
         try {
             if (session.protocol instanceof MeshtasticProtocol meshtastic) {
                 long generation = meshtastic.leaveChannel(channel.slot(), channel.name());
@@ -722,8 +722,8 @@ public final class MeshService extends Service {
     public String addContact(ContactLink.Contact contact) {
         Session session = sessions.get(network(contact));
         // Set before the radio is asked, so a failure the protocol reports at once is not overwritten.
-        String previous = session.notice;
-        session.notice = Text.t("text_contact_sending", "Adding the contact to your radio…");
+        Supplier<String> previous = session.notice;
+        session.notice = () -> Text.t("text_contact_sending", "Adding the contact to your radio…");
         try {
             checkContact(contact);
             if (session.protocol instanceof MeshtasticProtocol meshtastic) {
@@ -925,7 +925,8 @@ public final class MeshService extends Service {
         private String name = "";
         private String address = "";
         private Supplier<String> status = () -> Text.t("text_status_offline", "Offline");
-        private String notice = "";
+        // A supplier, not text: shown in the language in use when it is read (I-451).
+        private Supplier<String> notice = () -> "";
         private boolean active;
         private boolean ready;
         private boolean previouslyReady;
@@ -965,13 +966,13 @@ public final class MeshService extends Service {
                     if (!isCurrent(token)) return;
                     status = () -> Text.t("text_status_syncing", "Syncing radio…");
                     MeshDiagnostics.record(Event.PROTOCOL_SYNC_STARTED, radio);
-                    pendingSyncTimeout = () -> fail(token, Text.t("text_sync_timeout", "Radio setup timed out."), Event.PROTOCOL_SYNC_TIMEOUT);
+                    pendingSyncTimeout = () -> fail(token, () -> Text.t("text_sync_timeout", "Radio setup timed out."), Event.PROTOCOL_SYNC_TIMEOUT);
                     main.postDelayed(pendingSyncTimeout, SYNC_TIMEOUT_MS);
                     publishRadioState();
                     try {
                         protocol.open(transport, protocolEvents(token));
                     } catch (IllegalArgumentException | IllegalStateException error) {
-                        fail(token, Text.t("text_session_failed", "The radio could not start its messaging session."), Event.PROTOCOL_FAILED);
+                        fail(token, () -> Text.t("text_session_failed", "The radio could not start its messaging session."), Event.PROTOCOL_FAILED);
                     }
                 }
 
@@ -981,7 +982,7 @@ public final class MeshService extends Service {
                     try {
                         protocol.onBytes(bytes);
                     } catch (IllegalArgumentException | IllegalStateException error) {
-                        fail(token, error.getMessage(), Event.PROTOCOL_FAILED);
+                        fail(token, error::getMessage, Event.PROTOCOL_FAILED);
                     }
                 }
 
@@ -991,12 +992,12 @@ public final class MeshService extends Service {
                     try {
                         protocol.onAvailable();
                     } catch (IllegalArgumentException | IllegalStateException error) {
-                        fail(token, error.getMessage(), Event.PROTOCOL_FAILED);
+                        fail(token, error::getMessage, Event.PROTOCOL_FAILED);
                     }
                 }
 
                 @Override
-                public void onClosed(String reason) {
+                public void onClosed(Supplier<String> reason) {
                     fail(token, reason, null);
                 }
             });
@@ -1015,11 +1016,11 @@ public final class MeshService extends Service {
                     previouslyReady = true;
                     retryAttempt = 0;
                     status = () -> Text.t("text_status_connected", "Connected");
-                    notice = "";
+                    notice = () -> "";
                     if (protocol instanceof MeshtasticProtocol meshtastic && expectedSetup == null) {
                         MeshtasticSetup.Current setup = meshtastic.setupState();
                         if (setup != null && !setup.regionSet()) {
-                            notice = Text.t("text_region_missing_notice", "No region set: this radio cannot transmit yet. Open Radios and tap Set up radio.");
+                            notice = () -> Text.t("text_region_missing_notice", "No region set: this radio cannot transmit yet. Open Radios and tap Set up radio.");
                         }
                     }
                     checkSetup();
@@ -1077,14 +1078,14 @@ public final class MeshService extends Service {
                 }
 
                 @Override
-                public void notice(String information) {
+                public void notice(Supplier<String> information) {
                     if (!isCurrent(token)) return;
                     notice = information;
                     publish();
                 }
 
                 @Override
-                public void failed(String information) {
+                public void failed(Supplier<String> information) {
                     fail(token, information, Event.PROTOCOL_FAILED);
                 }
 
@@ -1098,7 +1099,7 @@ public final class MeshService extends Service {
                 @Override
                 public void setupApplied() {
                     if (!isCurrent(token) || expectedSetup == null) return;
-                    notice = Text.t("text_setup_sent", "Settings sent. The radio may restart; MeshParty reconnects and checks them.");
+                    notice = () -> Text.t("text_setup_sent", "Settings sent. The radio may restart; MeshParty reconnects and checks them.");
                     cancelSetupReadback();
                     pendingSetupReadback = () -> {
                         pendingSetupReadback = null;
@@ -1115,7 +1116,7 @@ public final class MeshService extends Service {
                 }
 
                 @Override
-                public void setupFailed(String information) {
+                public void setupFailed(Supplier<String> information) {
                     if (!isCurrent(token)) return;
                     finishSetup(information);
                 }
@@ -1126,10 +1127,13 @@ public final class MeshService extends Service {
             return active && token == generation;
         }
 
-        private void fail(long token, String reason, Event failureEvent) {
+        private void fail(long token, Supplier<String> reason, Event failureEvent) {
             if (!isCurrent(token)) return;
             if (failureEvent != null) MeshDiagnostics.record(failureEvent, radio);
-            notice = isBlank(reason) ? Text.t("text_connection_lost", "Bluetooth connection lost.") : reason;
+            notice = () -> {
+                String text = reason.get();
+                return isBlank(text) ? Text.t("text_connection_lost", "Bluetooth connection lost.") : text;
+            };
             closeLink();
             if (previouslyReady && settings.getBoolean("reconnect", true) && hasConnectPermission()
                     && retryAttempt < RECONNECT_SECONDS.length) {
@@ -1162,20 +1166,20 @@ public final class MeshService extends Service {
             if (expectedMeshCore != null && protocol instanceof MeshCoreProtocol meshcore) {
                 MeshCoreSetup.Current current = meshcore.setupState();
                 if (!MeshCoreSetup.matches(current, expectedMeshCore)) {
-                    finishSetup(Text.t("text_setup_not_kept", "The radio did not keep the new settings. Open Set up radio to check them."));
+                    finishSetup(() -> Text.t("text_setup_not_kept", "The radio did not keep the new settings. Open Set up radio to check them."));
                     return;
                 }
-                finishSetup(Text.t("text_setup_done_meshcore", "Radio set up: %1$s, name %2$s.", MeshCoreSetup.describe(current), current.name()));
+                finishSetup(() -> Text.t("text_setup_done_meshcore", "Radio set up: %1$s, name %2$s.", MeshCoreSetup.describe(current), current.name()));
                 return;
             }
             if (expectedSetup == null || !(protocol instanceof MeshtasticProtocol meshtastic)) return;
             MeshtasticSetup.Current current = meshtastic.setupState();
             if (!MeshtasticSetup.matches(current, expectedSetup)) return;
-            String preset = current.usePreset() ? MeshtasticSetup.presetLabel(current.preset()) : Text.t("text_setup_custom_settings", "custom settings");
-            finishSetup(Text.t("text_setup_done_meshtastic", "Radio set up: %1$s, %2$s.", MeshtasticSetup.regionLabel(current.region()), preset));
+            finishSetup(() -> Text.t("text_setup_done_meshtastic", "Radio set up: %1$s, %2$s.", MeshtasticSetup.regionLabel(current.region()),
+                    current.usePreset() ? MeshtasticSetup.presetLabel(current.preset()) : Text.t("text_setup_custom_settings", "custom settings")));
         }
 
-        private void finishSetup(String result) {
+        private void finishSetup(Supplier<String> result) {
             expectedSetup = null;
             expectedMeshCore = null;
             cancelSetupReadback();
@@ -1195,7 +1199,7 @@ public final class MeshService extends Service {
         }
 
         private void deactivate(Supplier<String> newStatus) {
-            if (expectedSetup != null || expectedMeshCore != null) finishSetup("");
+            if (expectedSetup != null || expectedMeshCore != null) finishSetup(() -> "");
             active = false;
             previouslyReady = false;
             retryAttempt = 0;

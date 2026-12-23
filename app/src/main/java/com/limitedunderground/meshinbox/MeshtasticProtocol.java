@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** The messaging and first-time setup subset of Meshtastic's BLE PhoneAPI (ToRadio and FromRadio). */
 final class MeshtasticProtocol implements RadioProtocol {
@@ -176,20 +177,20 @@ final class MeshtasticProtocol implements RadioProtocol {
         try {
             receive(Proto.parse(frame));
         } catch (MalformedProtobuf ignored) {
-            events.notice(Text.t("text_mt_unreadable", "Meshtastic returned an unreadable packet."));
+            events.notice(() -> Text.t("text_mt_unreadable", "Meshtastic returned an unreadable packet."));
         }
         if (link != null) link.read();
     }
 
     private void receive(Proto frame) throws MalformedProtobuf {
         if (frame.number(8) != 0) {
-            fail(Text.t("text_mt_restarted", "The Meshtastic radio restarted."));
+            fail(() -> Text.t("text_mt_restarted", "The Meshtastic radio restarted."));
             return;
         }
         if (frame.contains(18)) {
             long lockdown = frame.message(18).number(1);
             if (lockdown != 3 && lockdown != 5) {
-                fail(Text.t("text_mt_lockdown", "This Meshtastic radio requires a compatible authenticated client."));
+                fail(() -> Text.t("text_mt_lockdown", "This Meshtastic radio requires a compatible authenticated client."));
             }
             return;
         }
@@ -213,7 +214,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             updateChannel(frame.message(10));
         } else if (!ready && frame.number(7) == configurationNonce) {
             if (!isNode(ownNode)) {
-                fail(Text.t("text_mt_no_node", "The Meshtastic radio did not report a usable local node."));
+                fail(() -> Text.t("text_mt_no_node", "The Meshtastic radio did not report a usable local node."));
                 return;
             }
             ready = true;
@@ -227,7 +228,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             Proto queue = frame.message(11);
             long packetId = queue.number(4);
             if (queue.number(1) != 0 && pending.remove(packetId) != null) {
-                events.notice(Text.t("text_mt_queue_rejected", "The Meshtastic radio rejected a queued message."));
+                events.notice(() -> Text.t("text_mt_queue_rejected", "The Meshtastic radio rejected a queued message."));
                 events.delivery(packetId, FAILED);
             } else if (queue.number(1) == 0 && pending.containsKey(packetId)) {
                 events.delivery(packetId, SENT);
@@ -235,7 +236,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         }
     }
 
-    private void fail(String message) {
+    private void fail(Supplier<String> message) {
         Events callback = events;
         close();
         callback.failed(message);
@@ -445,21 +446,21 @@ final class MeshtasticProtocol implements RadioProtocol {
             if (error == 0) return;
             adminRequests.remove(requestId);
             if (leaveRequests.remove(requestId)) {
-                failLeave(error == ADMIN_BAD_SESSION_KEY
+                failLeave(() -> error == ADMIN_BAD_SESSION_KEY
                         ? Text.t("text_leave_key_expired", "The radio refused to remove the channel because its session key expired. Try again.")
                         : Text.t("text_leave_refused_code", "The radio refused to remove the channel (routing code %1$d).", error));
                 return;
             }
             if (joinRequests.remove(requestId)) {
-                failJoin(error == ADMIN_BAD_SESSION_KEY
+                failJoin(() -> error == ADMIN_BAD_SESSION_KEY
                         ? Text.t("text_join_key_expired", "The radio refused the channel because its session key expired. Try again.")
                         : Text.t("text_join_refused_code", "The radio refused the channel (routing code %1$d).", error));
                 return;
             }
             if (error == ADMIN_BAD_SESSION_KEY) {
-                failSetup(Text.t("text_setup_key_expired", "The radio refused the settings because its session key expired. Try again."));
+                failSetup(() -> Text.t("text_setup_key_expired", "The radio refused the settings because its session key expired. Try again."));
             } else {
-                failSetup(Text.t("text_setup_refused_code", "The radio refused the settings (routing code %1$d).", error));
+                failSetup(() -> Text.t("text_setup_refused_code", "The radio refused the settings (routing code %1$d).", error));
             }
             return;
         }
@@ -479,16 +480,16 @@ final class MeshtasticProtocol implements RadioProtocol {
             // The channel message went out, but no relay was heard. That is not a failure.
             events.delivery(requestId, SENT);
         } else if (error != 0) {
-            events.notice(Text.t("text_mt_send_failed", "Meshtastic reported a send failure (routing code %1$d).", error));
+            events.notice(() -> Text.t("text_mt_send_failed", "Meshtastic reported a send failure (routing code %1$d).", error));
             events.delivery(requestId, FAILED);
         } else if (route.number() == BROADCAST) {
-            events.notice(Text.t("text_mt_relay_ack", "Meshtastic reported a channel relay acknowledgement."));
+            events.notice(() -> Text.t("text_mt_relay_ack", "Meshtastic reported a channel relay acknowledgement."));
             events.delivery(requestId, SENT);
         } else if (proof == 1) {
-            events.notice(Text.t("text_mt_verified_ack", "Meshtastic verified the recipient's acknowledgement."));
+            events.notice(() -> Text.t("text_mt_verified_ack", "Meshtastic verified the recipient's acknowledgement."));
             events.delivery(requestId, DELIVERED);
         } else {
-            events.notice(Text.t("text_mt_ack", "Meshtastic reported an acknowledgement."));
+            events.notice(() -> Text.t("text_mt_ack", "Meshtastic reported an acknowledgement."));
             events.delivery(requestId, DELIVERED);
         }
     }
@@ -616,7 +617,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     /** Ends this contact's add if the radio stopped answering. Returns true if it was still running. */
     boolean expireContact(ContactLink.Contact contact) {
         if (contactStep == ContactStep.IDLE || addingContact != contact) return false;
-        failContact(Text.t("text_contact_no_answer", "The radio did not answer while adding the contact."));
+        failContact(() -> Text.t("text_contact_no_answer", "The radio did not answer while adding the contact."));
         return true;
     }
 
@@ -626,14 +627,14 @@ final class MeshtasticProtocol implements RadioProtocol {
             contactRequests.add(contactAddRequest);
             contactStep = ContactStep.SENT;
         } catch (IllegalArgumentException | IllegalStateException error) {
-            failContact(Text.t("text_contact_send_failed", "The contact could not be sent to the radio."));
+            failContact(() -> Text.t("text_contact_send_failed", "The contact could not be sent to the radio."));
         }
     }
 
     private void contactRouting(long requestId, long error) throws MalformedProtobuf {
         if (error != 0) {
             adminRequests.remove(requestId);
-            failContact(error == ADMIN_BAD_SESSION_KEY
+            failContact(() -> error == ADMIN_BAD_SESSION_KEY
                     ? Text.t("text_contact_key_expired", "The radio refused the contact because its session key expired. Try again.")
                     : Text.t("text_contact_refused_code", "The radio refused the contact (routing code %1$d).", error));
             return;
@@ -645,10 +646,10 @@ final class MeshtasticProtocol implements RadioProtocol {
         endContact();
         Peer known = peers.get(added.nodeNumber());
         updatePeer(added.nodeNumber(), Proto.parse(added.user()), known == null ? 0 : known.channel(), false);
-        if (events != null) events.notice(Text.t("text_contact_added", "Contact %1$s added to your radio.", added.label()));
+        if (events != null) events.notice(() -> Text.t("text_contact_added", "Contact %1$s added to your radio.", added.label()));
     }
 
-    private void failContact(String reason) {
+    private void failContact(Supplier<String> reason) {
         endContact();
         if (events != null) events.notice(reason);
     }
@@ -670,14 +671,14 @@ final class MeshtasticProtocol implements RadioProtocol {
         MeshtasticSetup.Request request = setupRequest;
         MeshtasticSetup.Current current = setupState();
         if (request == null || current == null) {
-            failSetup(Text.t("text_setup_no_settings", "The radio did not report its settings."));
+            failSetup(() -> Text.t("text_setup_no_settings", "The radio did not report its settings."));
             return;
         }
         byte[] lora = MeshtasticSetup.withoutFields(loraConfig,
                 request.preset() == null ? Set.of(7) : Set.of(1, 2, 7));
         byte[] user = MeshtasticSetup.withoutFields(ownUser, Set.of(2, 3));
         if (lora == null || user == null) {
-            failSetup(Text.t("text_setup_cannot_edit", "The radio reported settings MeshParty cannot edit safely."));
+            failSetup(() -> Text.t("text_setup_cannot_edit", "The radio reported settings MeshParty cannot edit safely."));
             return;
         }
         ProtoWriter newLora = new ProtoWriter().raw(lora).varintField(7, request.region());
@@ -701,7 +702,8 @@ final class MeshtasticProtocol implements RadioProtocol {
             }
             sendAdmin(new ProtoWriter().varintField(65, 1).bytes(), false);
         } catch (IllegalArgumentException | IllegalStateException error) {
-            failSetup(error.getMessage() == null ? Text.t("text_setup_send_failed", "The settings could not be sent.") : error.getMessage());
+            String detail = error.getMessage();
+            failSetup(() -> detail == null ? Text.t("text_setup_send_failed", "The settings could not be sent.") : detail);
             return;
         }
         setupStep = SetupStep.SENT;
@@ -788,14 +790,14 @@ final class MeshtasticProtocol implements RadioProtocol {
     /** Ends a join the radio stopped answering. Returns true if one was running. */
     boolean expireJoin() {
         if (joinStep == JoinStep.IDLE) return false;
-        failJoin(Text.t("text_join_no_answer", "The radio did not answer while adding the channel."));
+        failJoin(() -> Text.t("text_join_no_answer", "The radio did not answer while adding the channel."));
         return true;
     }
 
     private void checkJoinSlot(int slot) {
         if (!joinChecks.remove(slot)) return;
         if (channels.containsKey(slot)) {
-            failJoin(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+            failJoin(() -> Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
             return;
         }
         if (joinChecks.isEmpty()) sendJoinWrites();
@@ -837,7 +839,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 joinRequests.add(sendAdmin(new ProtoWriter().varintField(1, slot + 1L).bytes(), true));
             }
         } catch (IllegalArgumentException | IllegalStateException error) {
-            failJoin(Text.t("text_join_send_failed", "The channel could not be sent to the radio."));
+            failJoin(() -> Text.t("text_join_send_failed", "The channel could not be sent to the radio."));
         }
     }
 
@@ -853,19 +855,20 @@ final class MeshtasticProtocol implements RadioProtocol {
     private void confirmJoin(int slot) {
         ChannelLink.Channel expected = joinWrites.remove(slot);
         if (expected == null) return;
+        String name = expected.name(); // The notices keep the name, not the key.
         Channel stored = channels.get(slot);
         if (stored == null || !expected.same(stored.name(), stored.psk())) {
-            failJoin(Text.t("text_join_not_kept", "The radio did not keep the channel %1$s.", expected.name()));
+            failJoin(() -> Text.t("text_join_not_kept", "The radio did not keep the channel %1$s.", name));
             return;
         }
-        if (events != null) events.notice(Text.t("text_join_added", "Channel %1$s added to your radio.", expected.name()));
+        if (events != null) events.notice(() -> Text.t("text_join_added", "Channel %1$s added to your radio.", name));
         if (joinWrites.isEmpty()) {
             joinStep = JoinStep.IDLE;
             joinRequests.clear();
         }
     }
 
-    private void failJoin(String reason) {
+    private void failJoin(Supplier<String> reason) {
         joinStep = JoinStep.IDLE;
         joinWrites.clear();
         joinRequests.clear();
@@ -912,7 +915,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     /** Ends the removal started as {@code generation} if the radio stopped answering. Returns true if it was still running. */
     boolean expireLeave(long generation) {
         if (leaveStep == JoinStep.IDLE || generation != leaveGeneration) return false;
-        failLeave(Text.t("text_leave_no_answer", "The radio did not answer while removing the channel."));
+        failLeave(() -> Text.t("text_leave_no_answer", "The radio did not answer while removing the channel."));
         return true;
     }
 
@@ -929,7 +932,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         Channel current = channels.get(leaveSlot);
         if (current == null || current.primary() || !Arrays.equals(current.psk(), leaveKey)
                 || !leavableName(leaveSlot, current).equals(leaveName)) {
-            failLeave(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+            failLeave(() -> Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
             return;
         }
         try {
@@ -938,7 +941,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             leaveStep = JoinStep.READBACK;
             leaveRequests.add(sendAdmin(new ProtoWriter().varintField(1, leaveSlot + 1L).bytes(), true));
         } catch (IllegalArgumentException | IllegalStateException error) {
-            failLeave(Text.t("text_leave_send_failed", "The change could not be sent to the radio."));
+            failLeave(() -> Text.t("text_leave_send_failed", "The change could not be sent to the radio."));
         }
     }
 
@@ -953,12 +956,12 @@ final class MeshtasticProtocol implements RadioProtocol {
         clearLeave();
         if (events != null) {
             if (removed) events.channelRemoved(channelId(slot));
-            events.notice(removed ? Text.t("text_leave_removed", "Channel %1$s removed from your radio.", name)
+            events.notice(() -> removed ? Text.t("text_leave_removed", "Channel %1$s removed from your radio.", name)
                     : Text.t("text_leave_not_removed", "The radio still has the channel %1$s.", name));
         }
     }
 
-    private void failLeave(String reason) {
+    private void failLeave(Supplier<String> reason) {
         clearLeave();
         if (events != null) events.notice(reason);
     }
@@ -1023,7 +1026,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         return id;
     }
 
-    private void failSetup(String reason) {
+    private void failSetup(Supplier<String> reason) {
         setupStep = SetupStep.IDLE;
         setupRequest = null;
         if (events != null) events.setupFailed(reason);

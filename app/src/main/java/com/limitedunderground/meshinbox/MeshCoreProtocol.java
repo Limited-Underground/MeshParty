@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** MeshCore Companion Protocol text messaging and first-time setup over the Nordic UART BLE service. */
 public final class MeshCoreProtocol implements RadioProtocol {
@@ -217,7 +218,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 || value == Operation.SETUP_ADVERT || value == Operation.SETUP_READ;
     }
 
-    private void setupFailed(String reason) {
+    private void setupFailed(Supplier<String> reason) {
         setupSteps.clear();
         finishCommand();
         if (events != null) events.setupFailed(reason);
@@ -293,7 +294,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
             case DEVICE -> {
                 if (code != DEVICE_INFO) return;
                 if (frame.length < 4 || unsigned(frame[1]) < PROTOCOL_VERSION) {
-                    fail(Text.t("text_mc_version", "MeshCore Companion protocol version 3 or later is required."));
+                    fail(() -> Text.t("text_mc_version", "MeshCore Companion protocol version 3 or later is required."));
                     return;
                 }
                 channelCount = unsigned(frame[3]);
@@ -339,14 +340,14 @@ public final class MeshCoreProtocol implements RadioProtocol {
                     handler.postDelayed(ackExpiry, wait + 500);
                 }
                 finishCommand();
-                events.notice(Text.t("text_mc_direct_accepted", "MeshCore radio accepted the direct message."));
+                events.notice(() -> Text.t("text_mc_direct_accepted", "MeshCore radio accepted the direct message."));
                 events.delivery(sendId, ack != 0 ? SENT : FAILED);
                 runWork();
             }
             case SEND_CHANNEL -> {
                 if (code != OK) return;
                 finishCommand();
-                events.notice(Text.t("text_mc_channel_accepted", "MeshCore radio accepted the channel message."));
+                events.notice(() -> Text.t("text_mc_channel_accepted", "MeshCore radio accepted the channel message."));
                 events.delivery(sendingId, SENT);
                 runWork();
             }
@@ -368,7 +369,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 if (!freeSlots.contains(joiningSlot)) {
                     // Something took the slot since the channels were last read: write nothing.
                     publishDestinations();
-                    endJoin(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+                    endJoin(() -> Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
                     return;
                 }
                 // The radio shows the slot empty: nothing kept for an earlier channel there applies to the new one.
@@ -391,7 +392,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 publishDestinations();
                 Destination added = channels.get(slot);
                 if (events != null) {
-                    events.notice(added != null && added.label().equals(name)
+                    events.notice(() -> added != null && added.label().equals(name)
                             ? Text.t("text_join_added", "Channel %1$s added to your radio.", name)
                             : Text.t("text_join_not_kept", "The radio did not keep the channel %1$s.", name));
                 }
@@ -406,7 +407,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
                     // The slot no longer holds the channel the user picked: write nothing.
                     publishDestinations();
                     if (current == null && events != null) events.channelRemoved("channel:" + leavingSlot);
-                    endLeave(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+                    endLeave(() -> Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
                     return;
                 }
                 finishCommand();
@@ -430,7 +431,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 boolean removed = !channels.containsKey(slot);
                 if (events != null) {
                     if (removed) events.channelRemoved("channel:" + slot);
-                    events.notice(removed
+                    events.notice(() -> removed
                             ? Text.t("text_leave_removed", "Channel %1$s removed from your radio.", name)
                             : Text.t("text_leave_not_removed", "The radio still has the channel %1$s.", name));
                 }
@@ -445,7 +446,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
                     publishDestinations();
                     Contact contact = contacts.get(hex(added, 1, PUBLIC_KEY_BYTES));
                     if (events != null && contact != null) {
-                        events.notice(Text.t("text_contact_added", "Contact %1$s added to your radio.", contact.destination().label()));
+                        events.notice(() -> Text.t("text_contact_added", "Contact %1$s added to your radio.", contact.destination().label()));
                     }
                 }
                 runWork();
@@ -453,7 +454,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
             case SETUP_ADVERT -> {
                 if (code != OK) return;
                 finishCommand();
-                events.notice(Text.t("text_mc_advert_sent", "MeshCore radio sent its advert."));
+                events.notice(() -> Text.t("text_mc_advert_sent", "MeshCore radio sent its advert."));
                 runWork();
             }
         }
@@ -664,7 +665,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         return frame;
     }
 
-    private void endContactAdd(String reason) {
+    private void endContactAdd(Supplier<String> reason) {
         setupSteps.removeIf(step -> step.operation() == Operation.CONTACT_ADD);
         addingContact = null;
         finishCommand();
@@ -672,7 +673,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         runWork();
     }
 
-    private void endLeave(String reason) {
+    private void endLeave(Supplier<String> reason) {
         setupSteps.removeIf(step -> step.operation() == Operation.LEAVE_SET || step.operation() == Operation.LEAVE_READ);
         leaving = null;
         leavingSlot = -1;
@@ -682,7 +683,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         runWork();
     }
 
-    private void endJoin(String reason) {
+    private void endJoin(Supplier<String> reason) {
         setupSteps.removeIf(step -> step.operation() == Operation.JOIN_SET || step.operation() == Operation.JOIN_READ);
         joining = null;
         joiningSlot = -1;
@@ -732,7 +733,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 sendMessage(outgoing);
                 return;
             }
-            events.notice(Text.t("text_mc_destination_changed", "MeshCore destination changed before the message could be sent."));
+            events.notice(() -> Text.t("text_mc_destination_changed", "MeshCore destination changed before the message could be sent."));
             events.delivery(outgoing.sendId(), FAILED);
         }
         if (batteryDue && !batteryUnsupported && ready && operation == null) {
@@ -915,7 +916,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         removeExpiredAcks();
         AckWait wait = expectedAcks.remove(readInt(frame, 1));
         if (wait != null) {
-            events.notice(Text.t("text_mc_recipient_ack", "The MeshCore recipient acknowledged a direct message."));
+            events.notice(() -> Text.t("text_mc_recipient_ack", "The MeshCore recipient acknowledged a direct message."));
             events.delivery(wait.sendId(), DELIVERED);
         }
     }
@@ -934,19 +935,22 @@ public final class MeshCoreProtocol implements RadioProtocol {
     }
 
     private void commandRejected(int error) {
+        // The texts are built when shown, after these fields have moved on.
+        Operation current = operation;
+        boolean repeats = repeat == Boolean.TRUE;
         if (operation == Operation.SETUP_RADIO && error == 6) {
-            setupFailed(repeat == Boolean.TRUE
+            setupFailed(() -> repeats
                     ? Text.t("text_mc_repeat_refused", "The radio refused these settings. It repeats messages for others, and this frequency is not allowed for repeating. Turn off repeat in the MeshCore app first.")
                     : Text.t("text_mc_radio_refused", "The radio refused these radio settings (error 6)."));
         } else if (isSetup(operation)) {
-            setupFailed(Text.t("text_setup_command_refused", "The radio refused the %1$s command (error %2$d).", operationLabel(), error));
+            setupFailed(() -> Text.t("text_setup_command_refused", "The radio refused the %1$s command (error %2$d).", operationLabel(current), error));
         } else if (operation == Operation.JOIN_CHECK && error == NOT_FOUND) {
             // The radio does not offer this slot (as at connect, where such a slot is not counted
             // as free): write nothing, and let the next try take another slot.
             freeSlots.remove(joiningSlot);
-            endJoin(Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
+            endJoin(() -> Text.t("text_join_slot_changed", "The channels on your radio changed. Try again."));
         } else if (operation == Operation.JOIN_CHECK || operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
-            endJoin(Text.t("text_join_refused", "The radio refused the channel (error %1$d).", error));
+            endJoin(() -> Text.t("text_join_refused", "The radio refused the channel (error %1$d).", error));
         } else if ((operation == Operation.LEAVE_CHECK || operation == Operation.LEAVE_READ) && error == NOT_FOUND) {
             // Some firmware answers a cleared slot as not found: the channel is gone. Before the
             // write that means the channels changed; after it, that the removal worked.
@@ -955,9 +959,9 @@ public final class MeshCoreProtocol implements RadioProtocol {
             empty[1] = (byte) leavingSlot;
             acceptResponse(CHANNEL_INFO, empty);
         } else if (operation == Operation.LEAVE_CHECK || operation == Operation.LEAVE_SET || operation == Operation.LEAVE_READ) {
-            endLeave(Text.t("text_leave_refused", "The radio refused to remove the channel (error %1$d).", error));
+            endLeave(() -> Text.t("text_leave_refused", "The radio refused to remove the channel (error %1$d).", error));
         } else if (operation == Operation.CONTACT_ADD) {
-            endContactAdd(error == TABLE_FULL
+            endContactAdd(() -> error == TABLE_FULL
                     ? Text.t("text_contact_full", "Your radio’s contact list is full. Remove a contact in the %1$s app first.", "MeshCore")
                     : Text.t("text_contact_refused", "The radio refused the contact (error %1$d).", error));
         } else if (operation == Operation.CHANNEL && error == NOT_FOUND) {
@@ -971,11 +975,11 @@ public final class MeshCoreProtocol implements RadioProtocol {
             runWork();
         } else if (operation == Operation.SEND_DIRECT || operation == Operation.SEND_CHANNEL) {
             finishCommand();
-            events.notice(Text.t("text_mc_message_rejected", "MeshCore radio rejected the message (error %1$d).", error));
+            events.notice(() -> Text.t("text_mc_message_rejected", "MeshCore radio rejected the message (error %1$d).", error));
             events.delivery(sendingId, FAILED);
             runWork();
         } else {
-            fail(Text.t("text_mc_command_rejected", "MeshCore radio rejected the %1$s command (error %2$d).", operationLabel(), error));
+            fail(() -> Text.t("text_mc_command_rejected", "MeshCore radio rejected the %1$s command (error %2$d).", operationLabel(current), error));
         }
     }
 
@@ -985,7 +989,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         try {
             link.write(frame);
         } catch (IllegalStateException | IllegalArgumentException exception) {
-            fail(Text.t("text_mc_command_not_sent", "Could not send the MeshCore %1$s command.", operationLabel()));
+            fail(() -> Text.t("text_mc_command_not_sent", "Could not send the MeshCore %1$s command.", operationLabel(next)));
         }
     }
 
@@ -1000,20 +1004,21 @@ public final class MeshCoreProtocol implements RadioProtocol {
     }
 
     private void commandTimedOut() {
+        Operation current = operation;
         if (isSetup(operation)) {
-            setupFailed(Text.t("text_setup_no_answer", "The radio did not answer the %1$s command.", operationLabel()));
+            setupFailed(() -> Text.t("text_setup_no_answer", "The radio did not answer the %1$s command.", operationLabel(current)));
             return;
         }
         if (operation == Operation.JOIN_CHECK || operation == Operation.JOIN_SET || operation == Operation.JOIN_READ) {
-            endJoin(Text.t("text_join_no_answer", "The radio did not answer while adding the channel."));
+            endJoin(() -> Text.t("text_join_no_answer", "The radio did not answer while adding the channel."));
             return;
         }
         if (operation == Operation.LEAVE_CHECK || operation == Operation.LEAVE_SET || operation == Operation.LEAVE_READ) {
-            endLeave(Text.t("text_leave_no_answer", "The radio did not answer while removing the channel."));
+            endLeave(() -> Text.t("text_leave_no_answer", "The radio did not answer while removing the channel."));
             return;
         }
         if (operation == Operation.CONTACT_ADD) {
-            endContactAdd(Text.t("text_contact_no_answer", "The radio did not answer while adding the contact."));
+            endContactAdd(() -> Text.t("text_contact_no_answer", "The radio did not answer while adding the contact."));
             return;
         }
         if (operation == Operation.BATTERY) {
@@ -1022,10 +1027,10 @@ public final class MeshCoreProtocol implements RadioProtocol {
             runWork();
             return;
         }
-        if (operation != null) fail(Text.t("text_mc_no_response", "MeshCore radio did not respond to the %1$s command.", operationLabel()));
+        if (operation != null) fail(() -> Text.t("text_mc_no_response", "MeshCore radio did not respond to the %1$s command.", operationLabel(current)));
     }
 
-    private String operationLabel() {
+    private static String operationLabel(Operation operation) {
         return switch (operation) {
             case START -> Text.t("text_mc_op_start", "app start");
             case DEVICE, BATTERY -> Text.t("text_mc_op_device", "device information");
@@ -1043,7 +1048,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
         };
     }
 
-    private void fail(String information) {
+    private void fail(Supplier<String> information) {
         Events listener = events;
         close();
         if (listener != null) listener.failed(information);

@@ -20,6 +20,7 @@ import com.limitedunderground.meshinbox.MeshDiagnostics.Radio;
 import java.util.ArrayDeque;
 import java.util.UUID;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /** Owns one BLE connection. All transport methods and listener calls run on the main thread. */
 @SuppressLint("MissingPermission")
@@ -28,7 +29,7 @@ public final class BleTransport implements RadioProtocol.Link {
         void onReady();
         void onBytes(byte[] bytes);
         void onAvailable();
-        void onClosed(String reason);
+        void onClosed(Supplier<String> reason);
     }
 
     private enum Stage {
@@ -45,7 +46,7 @@ public final class BleTransport implements RadioProtocol.Link {
     // A read has no frame. Each write and each delivered read/notification is one protocol frame.
     private record Operation(byte[] frame) {
         boolean isRead() { return frame == null; }
-        String description() { return isRead() ? Text.t("text_ble_reading", "Reading from the radio") : Text.t("text_ble_writing", "Writing to the radio"); }
+        static String describe(boolean read) { return read ? Text.t("text_ble_reading", "Reading from the radio") : Text.t("text_ble_writing", "Writing to the radio"); }
     }
 
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
@@ -91,15 +92,15 @@ public final class BleTransport implements RadioProtocol.Link {
         try {
             gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE);
         } catch (SecurityException error) {
-            failSetup(Text.t("text_ble_permission", "Allow Nearby devices permission to connect to this radio."));
+            failSetup(() -> Text.t("text_ble_permission", "Allow Nearby devices permission to connect to this radio."));
             return;
         }
         if (gatt == null) {
             MeshDiagnostics.record(Event.GATT_CONNECT_FAILED, radio);
-            fail(Text.t("text_ble_start_failed", "Android could not start the Bluetooth connection."));
+            fail(() -> Text.t("text_ble_start_failed", "Android could not start the Bluetooth connection."));
             return;
         }
-        armTimeout(CONNECT_TIMEOUT_MS, Text.t("text_ble_connect_timeout", "Connecting to the radio timed out."));
+        armTimeout(CONNECT_TIMEOUT_MS, () -> Text.t("text_ble_connect_timeout", "Connecting to the radio timed out."));
     }
 
     /** Releases this connection and discards its operations after an explicit disconnect. */
@@ -158,7 +159,9 @@ public final class BleTransport implements RadioProtocol.Link {
         if (stage != Stage.READY || active != null || pending.isEmpty()) return;
         active = pending.removeFirst();
         Operation operation = active;
-        startOperation(operation.description(),
+        boolean isRead = operation.isRead();
+        // Holds no frame: a failure text may be kept long after the link closes.
+        startOperation(() -> Operation.describe(isRead),
             firstOperation ? FIRST_OPERATION_TIMEOUT_MS : OPERATION_TIMEOUT_MS,
             operation.isRead() ? Event.GATT_READ_FAILED : Event.GATT_WRITE_FAILED,
             () -> operation.isRead() ? startStatus(gatt.readCharacteristic(rx)) : writeFrame(operation.frame()));
@@ -181,22 +184,22 @@ public final class BleTransport implements RadioProtocol.Link {
                 discoverServices();
                 return;
             }
-            armTimeout(OPERATION_TIMEOUT_MS, Text.t("text_ble_mtu_timeout", "Negotiating Bluetooth packet size timed out."));
+            armTimeout(OPERATION_TIMEOUT_MS, () -> Text.t("text_ble_mtu_timeout", "Negotiating Bluetooth packet size timed out."));
         } catch (SecurityException error) {
-            failSetup(Text.t("text_ble_permission", "Allow Nearby devices permission to connect to this radio."));
+            failSetup(() -> Text.t("text_ble_permission", "Allow Nearby devices permission to connect to this radio."));
         }
     }
 
     private void discoverServices() {
         stage = Stage.DISCOVERING;
-        startOperation(Text.t("text_ble_discovering", "Discovering the radio's Bluetooth services"), OPERATION_TIMEOUT_MS,
+        startOperation(() -> Text.t("text_ble_discovering", "Discovering the radio's Bluetooth services"), OPERATION_TIMEOUT_MS,
             Event.GATT_DISCOVERY_FAILED, () -> startStatus(gatt.discoverServices()));
     }
 
     private void subscribe() {
         BluetoothGattService service = gatt.getService(protocol.serviceId());
         if (service == null) {
-            failSetup(Text.t("text_ble_no_service", "This device does not expose the selected radio's Bluetooth service."));
+            failSetup(() -> Text.t("text_ble_no_service", "This device does not expose the selected radio's Bluetooth service."));
             return;
         }
         tx = service.getCharacteristic(protocol.writeId());
@@ -204,7 +207,7 @@ public final class BleTransport implements RadioProtocol.Link {
         if (!protocol.framesInNotifications()) rx = service.getCharacteristic(protocol.readId());
         if (tx == null || notification == null || (!protocol.framesInNotifications()
             && (rx == null || (rx.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0))) {
-            failSetup(Text.t("text_ble_no_characteristic", "The radio's Bluetooth service is missing a messaging characteristic."));
+            failSetup(() -> Text.t("text_ble_no_characteristic", "The radio's Bluetooth service is missing a messaging characteristic."));
             return;
         }
         int writeProperties = tx.getProperties();
@@ -213,7 +216,7 @@ public final class BleTransport implements RadioProtocol.Link {
         } else if ((writeProperties & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
             writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
         } else {
-            failSetup(Text.t("text_ble_no_write", "The radio's Bluetooth messaging characteristic does not accept writes."));
+            failSetup(() -> Text.t("text_ble_no_write", "The radio's Bluetooth messaging characteristic does not accept writes."));
             return;
         }
 
@@ -229,10 +232,10 @@ public final class BleTransport implements RadioProtocol.Link {
         }
         stage = Stage.SUBSCRIBING;
         if (descriptor == null || subscription == null) {
-            failSetup(Text.t("text_ble_no_notify", "The radio's Bluetooth messaging notifications are unavailable."));
+            failSetup(() -> Text.t("text_ble_no_notify", "The radio's Bluetooth messaging notifications are unavailable."));
             return;
         }
-        startOperation(Text.t("text_ble_subscribing", "Subscribing to radio notifications"), FIRST_OPERATION_TIMEOUT_MS,
+        startOperation(() -> Text.t("text_ble_subscribing", "Subscribing to radio notifications"), FIRST_OPERATION_TIMEOUT_MS,
             Event.GATT_SUBSCRIPTION_FAILED, () -> gatt.setCharacteristicNotification(notification, true)
                 ? enableNotifications(descriptor, subscription) : START_FAILED_WITHOUT_STATUS);
     }
@@ -249,22 +252,22 @@ public final class BleTransport implements RadioProtocol.Link {
         return started ? BluetoothStatusCodes.SUCCESS : START_FAILED_WITHOUT_STATUS;
     }
 
-    private void startOperation(String description, long timeout, Event failureEvent, IntSupplier start) {
+    private void startOperation(Supplier<String> description, long timeout, Event failureEvent, IntSupplier start) {
         try {
             int status = start.getAsInt();
             if (status != BluetoothStatusCodes.SUCCESS) {
                 if (status == START_FAILED_WITHOUT_STATUS) MeshDiagnostics.record(failureEvent, radio);
                 else MeshDiagnostics.record(failureEvent, radio, status);
-                fail(Text.t("text_ble_could_not_start", "%1$s could not start.", description));
+                fail(() -> Text.t("text_ble_could_not_start", "%1$s could not start.", description.get()));
                 return;
             }
-            armTimeout(timeout, Text.t("text_ble_timed_out", "%1$s timed out.", description));
+            armTimeout(timeout, () -> Text.t("text_ble_timed_out", "%1$s timed out.", description.get()));
         } catch (SecurityException error) {
-            failSetup(Text.t("text_ble_permission", "Allow Nearby devices permission to connect to this radio."));
+            failSetup(() -> Text.t("text_ble_permission", "Allow Nearby devices permission to connect to this radio."));
         }
     }
 
-    private void armTimeout(long delay, String reason) {
+    private void armTimeout(long delay, Supplier<String> reason) {
         disarmTimeout();
         int timeoutStage = diagnosticStage();
         watchdog = () -> {
@@ -280,12 +283,12 @@ public final class BleTransport implements RadioProtocol.Link {
         watchdog = null;
     }
 
-    private void fail(String reason) {
+    private void fail(Supplier<String> reason) {
         disconnect();
         listener.onClosed(reason);
     }
 
-    private void failSetup(String reason) {
+    private void failSetup(Supplier<String> reason) {
         MeshDiagnostics.record(Event.GATT_SETUP_FAILED, radio, diagnosticStage());
         fail(reason);
     }
@@ -295,7 +298,7 @@ public final class BleTransport implements RadioProtocol.Link {
         return stage.diagnosticCode;
     }
 
-    private String statusReason(String action, int status) {
+    private static String statusReason(String action, int status) {
         if (status == BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION
             || status == BluetoothGatt.GATT_INSUFFICIENT_ENCRYPTION) {
             return Text.t("text_ble_auth_failed", "Bluetooth authentication failed. Pair this radio with Android and retry.");
@@ -309,7 +312,7 @@ public final class BleTransport implements RadioProtocol.Link {
             || !(read ? rx : tx).getUuid().equals(characteristic.getUuid())) return;
         if (status != BluetoothGatt.GATT_SUCCESS) {
             MeshDiagnostics.record(read ? Event.GATT_READ_FAILED : Event.GATT_WRITE_FAILED, radio, status);
-            fail(statusReason(Text.t("text_ble_failed", "%1$s failed", active.description()), status));
+            fail(() -> statusReason(Text.t("text_ble_failed", "%1$s failed", Operation.describe(read)), status));
             return;
         }
         active = null;
@@ -337,7 +340,7 @@ public final class BleTransport implements RadioProtocol.Link {
                 if (failed || newState == BluetoothProfile.STATE_DISCONNECTED) {
                     Event event = stage == Stage.CONNECTING ? Event.GATT_CONNECT_FAILED : Event.GATT_DISCONNECTED;
                     MeshDiagnostics.record(event, radio, status);
-                    fail(failed ? statusReason(Text.t("text_ble_connection_ended", "The Bluetooth connection ended"), status) : Text.t("text_ble_radio_disconnected", "The Bluetooth radio disconnected."));
+                    fail(() -> failed ? statusReason(Text.t("text_ble_connection_ended", "The Bluetooth connection ended"), status) : Text.t("text_ble_radio_disconnected", "The Bluetooth radio disconnected."));
                 } else if (newState == BluetoothProfile.STATE_CONNECTED && stage == Stage.CONNECTING) {
                     MeshDiagnostics.record(Event.GATT_CONNECTED, radio);
                     negotiateMtu();
@@ -368,7 +371,7 @@ public final class BleTransport implements RadioProtocol.Link {
                     subscribe();
                 } else {
                     MeshDiagnostics.record(Event.GATT_DISCOVERY_FAILED, radio, status);
-                    fail(statusReason(Text.t("text_ble_discover_failed", "Could not discover the radio's Bluetooth services"), status));
+                    fail(() -> statusReason(Text.t("text_ble_discover_failed", "Could not discover the radio's Bluetooth services"), status));
                 }
             });
         }
@@ -380,7 +383,7 @@ public final class BleTransport implements RadioProtocol.Link {
                     || !notification.getUuid().equals(descriptor.getCharacteristic().getUuid())) return;
                 if (status != BluetoothGatt.GATT_SUCCESS) {
                     MeshDiagnostics.record(Event.GATT_SUBSCRIPTION_FAILED, radio, status);
-                    fail(statusReason(Text.t("text_ble_subscribe_failed", "Could not subscribe to radio notifications"), status));
+                    fail(() -> statusReason(Text.t("text_ble_subscribe_failed", "Could not subscribe to radio notifications"), status));
                     return;
                 }
                 disarmTimeout();
@@ -427,7 +430,7 @@ public final class BleTransport implements RadioProtocol.Link {
             main.post(() -> {
                 if (source == gatt && stage == Stage.READY) {
                     MeshDiagnostics.record(Event.GATT_SETUP_FAILED, radio, Stage.DISCOVERING.diagnosticCode);
-                    fail(Text.t("text_ble_services_changed", "The radio's Bluetooth services changed. Reconnect the radio."));
+                    fail(() -> Text.t("text_ble_services_changed", "The radio's Bluetooth services changed. Reconnect the radio."));
                 }
             });
         }

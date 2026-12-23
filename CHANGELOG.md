@@ -5,6 +5,7 @@ Changes to the MeshParty Android app, newest first. Each version that reaches Go
 ## 0.2.10, in progress
 
 - More room for messages: the Messages filters (All, Meshtastic, MeshCore, Favourites, Conversations) sit in one row that scrolls sideways, the radio status is one line under the title, and the filters hide while you type.
+- After a change of app language, the last status line on a radio card (for example "Meshtastic reported an acknowledgement.") shows in the new language too, instead of the one it arrived in (I-451).
 - The Cancel and OK buttons in MeshParty's windows follow the app language. On some phones they stayed in the phone's language (I-449).
 
 ## 0.2.9 (version code 20), 2026-12-21

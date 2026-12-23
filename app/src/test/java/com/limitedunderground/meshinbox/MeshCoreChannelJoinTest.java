@@ -2,6 +2,7 @@ package com.limitedunderground.meshinbox;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -11,6 +12,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
@@ -273,6 +275,21 @@ public class MeshCoreChannelJoinTest {
         assertTrue(radio.destinations.stream().noneMatch(d -> d.id().equals("channel:1")));
     }
 
+    /** I-451: the text is built when shown, after the command it names has ended. */
+    @Test
+    public void aRefusedSetupCommandIsStillNamedLaterAndInTheNewLanguage() {
+        protocol.applySetup(new MeshCoreSetup.Request(null, "Base", MeshCoreSetup.Advert.NONE));
+        protocol.onBytes(new byte[]{1, 6}); // the radio refuses the name
+        assertEquals("The radio refused the name command (error 6).", radio.setupFailure.get());
+        String english = radio.setupFailure.get();
+        try {
+            RuntimeEnvironment.setQualifiers("de");
+            assertNotEquals(english, radio.setupFailure.get());
+        } finally {
+            RuntimeEnvironment.setQualifiers("en");
+        }
+    }
+
     private void expect(int command) {
         byte[] last = radio.writes.get(radio.writes.size() - 1);
         assertEquals(command, last[0]);
@@ -299,6 +316,7 @@ public class MeshCoreChannelJoinTest {
         List<RadioProtocol.Destination> destinations = List.of();
         boolean ready;
         String notice;
+        java.util.function.Supplier<String> setupFailure;
 
         @Override public void channelRemoved(String channelId) { removed.add(channelId); }
         @Override public void write(byte[] frame) { writes.add(frame); }
@@ -306,7 +324,8 @@ public class MeshCoreChannelJoinTest {
         @Override public void ready() { ready = true; }
         @Override public void destinations(List<RadioProtocol.Destination> list) { destinations = list; }
         @Override public void message(RadioProtocol.Destination replyTo, String senderId, String author, String body, long time) { }
-        @Override public void notice(String information) { notice = information; }
-        @Override public void failed(String information) { throw new AssertionError(information); }
+        @Override public void notice(java.util.function.Supplier<String> information) { notice = information.get(); }
+        @Override public void setupFailed(java.util.function.Supplier<String> information) { setupFailure = information; }
+        @Override public void failed(java.util.function.Supplier<String> information) { throw new AssertionError(information.get()); }
     }
 }

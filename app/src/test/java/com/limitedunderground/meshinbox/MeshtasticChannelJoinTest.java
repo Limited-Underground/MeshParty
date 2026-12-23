@@ -321,13 +321,13 @@ public class MeshtasticChannelJoinTest {
         final List<String> removed = new ArrayList<>();
 
         @Override public void channelRemoved(String channelId) { removed.add(channelId); }
-        @Override public void setupFailed(String information) { setupFailure = information; }
+        @Override public void setupFailed(java.util.function.Supplier<String> information) { setupFailure = information.get(); }
         @Override public void write(byte[] frame) { writes.add(frame); }
         @Override public void read() { }
         @Override public void ready() { ready = true; }
         @Override public void destinations(List<RadioProtocol.Destination> list) { destinations = list; }
         @Override public void message(RadioProtocol.Destination replyTo, String senderId, String author, String body, long time) { }
-        @Override public void notice(String information) { notice = information; }
-        @Override public void failed(String information) { throw new AssertionError(information); }
+        @Override public void notice(java.util.function.Supplier<String> information) { notice = information.get(); }
+        @Override public void failed(java.util.function.Supplier<String> information) { throw new AssertionError(information.get()); }
     }
 }
