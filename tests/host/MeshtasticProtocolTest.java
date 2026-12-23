@@ -184,6 +184,6 @@ public final class MeshtasticProtocolTest {
             this.receivedAt = timestampMillis;
         }
         @Override public void notice(java.util.function.Supplier<String> value) { notice = value.get(); }
-        @Override public void failed(String value) { failure = value; }
+        @Override public void failed(java.util.function.Supplier<String> value) { failure = value.get(); }
     }
 }

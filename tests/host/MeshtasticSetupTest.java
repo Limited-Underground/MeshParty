@@ -362,9 +362,9 @@ public final class MeshtasticSetupTest {
         @Override public void message(RadioProtocol.Destination replyTo, String senderId, String author,
                                       String body, long timestampMillis) {}
         @Override public void notice(java.util.function.Supplier<String> value) {}
-        @Override public void failed(String value) { failure = value; }
+        @Override public void failed(java.util.function.Supplier<String> value) { failure = value.get(); }
         @Override public void setupChanged() { changes++; }
         @Override public void setupApplied() { applied = true; }
-        @Override public void setupFailed(String value) { setupFailure = value; }
+        @Override public void setupFailed(java.util.function.Supplier<String> value) { setupFailure = value.get(); }
     }
 }

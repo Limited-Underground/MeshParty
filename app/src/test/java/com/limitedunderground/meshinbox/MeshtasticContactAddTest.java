@@ -196,6 +196,6 @@ public class MeshtasticContactAddTest {
         @Override public void nodes(List<RadioProtocol.Node> list) { nodes = list; }
         @Override public void message(RadioProtocol.Destination replyTo, String senderId, String author, String body, long time) { }
         @Override public void notice(java.util.function.Supplier<String> information) { notice = information.get(); }
-        @Override public void failed(String information) { throw new AssertionError(information); }
+        @Override public void failed(java.util.function.Supplier<String> information) { throw new AssertionError(information.get()); }
     }
 }

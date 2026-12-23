@@ -2,6 +2,7 @@ package com.limitedunderground.meshinbox;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** Commands and events for one companion-radio connection, all on the main thread. */
 public interface RadioProtocol {
@@ -62,8 +63,8 @@ public interface RadioProtocol {
         void message(Destination replyTo, String senderId, String author, String body,
                      long timestampMillis);
         /** Supplies the text each time it is shown, so it follows the app language (I-451). */
-        void notice(java.util.function.Supplier<String> information);
-        void failed(String information);
+        void notice(Supplier<String> information);
+        void failed(Supplier<String> information);
         /** A sent message moved on: SENT, DELIVERED or FAILED. */
         default void delivery(long sendId, int state) {}
         /** The radio reported its battery, power, airtime, uptime or storage. */
@@ -77,6 +78,6 @@ public interface RadioProtocol {
         /** All setup changes were handed to the radio; it may now restart. */
         default void setupApplied() {}
         /** The radio refused or could not take the setup changes. */
-        default void setupFailed(String information) {}
+        default void setupFailed(Supplier<String> information) {}
     }
 }
