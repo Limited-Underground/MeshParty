@@ -97,7 +97,7 @@ final class RadioSetupDialog {
         form.addView(status);
 
         dialog = builder.setTitle(R.string.setup_title).setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.setup_save, null).create();
         dialog.setOnShowListener(shown -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(view -> save()));
@@ -125,7 +125,7 @@ final class RadioSetupDialog {
                     }
                     picker.dismiss();
                     refreshChoices();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+                }).setNegativeButton(R.string.dialog_cancel, null).show();
     }
 
     private void choosePreset() {
@@ -147,7 +147,7 @@ final class RadioSetupDialog {
                     preset = which < offset ? null : presets.get(which - offset).code();
                     picker.dismiss();
                     refreshChoices();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+                }).setNegativeButton(R.string.dialog_cancel, null).show();
     }
 
     private List<MeshtasticSetup.Preset> offeredPresets() {
@@ -186,7 +186,7 @@ final class RadioSetupDialog {
             return;
         }
         new AlertDialog.Builder(activity).setTitle(R.string.setup_band_title).setMessage(warning)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.dialog_cancel, null)
                 .setPositiveButton(R.string.setup_band_confirm, (confirm, which) -> send(request))
                 .show();
     }

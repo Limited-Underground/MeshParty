@@ -550,4 +550,6 @@
     <string name="unread_count">%1$s (%2$d)</string>
     <string name="unread_description">%1$s, %2$d à lire</string>
     <string name="whats_new_0_2_9">• Ajoutez des canaux et des contacts aux favoris dans Paramètres ou en choisissant une destination. Ils apparaissent en premier sur les deux réseaux.\n• Dans Messages, filtrez par Favoris ou ouvrez Conversations pour voir le nombre de messages non lus.\n• Ouvrir une conversation remet son compteur à zéro. Le total exclut les canaux en sourdine.</string>
+    <string name="dialog_cancel">Annuler</string>
+    <string name="dialog_ok">OK</string>
 </resources>
