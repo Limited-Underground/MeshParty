@@ -116,7 +116,7 @@ public final class BleTransport implements RadioProtocol.Link {
         return linked;
     }
 
-    /** True when the connection itself ended or never came up, for example out of reach. */
+    /** True when Android reported that the connection ended or never came up, for example out of reach. */
     boolean lost() {
         return lost;
     }

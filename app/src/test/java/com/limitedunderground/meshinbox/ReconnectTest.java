@@ -102,6 +102,18 @@ public class ReconnectTest {
         assertTrue(service.state(Network.MESHTASTIC).active());
     }
 
+    /** Android may stay silent about a radio that is off, so the app's own timeout ends each try. */
+    @Test public void waitsForARadioThatNeverAnswers() {
+        drop();
+        for (int seconds : new int[]{1, 2, 4, 8, 16, 1}) {
+            pass(seconds);
+            if (!last().whenAvailable()) pass(30);
+        }
+        assertEquals(7, ATTEMPTS.size());
+        assertTrue(last().whenAvailable());
+        assertEquals("Waiting for radio…", status());
+    }
+
     @Test public void waitsAgainWhenWaitingEndsWithAnError() {
         useUpQuickTries();
         for (int i = 0; i < 20; i++) {

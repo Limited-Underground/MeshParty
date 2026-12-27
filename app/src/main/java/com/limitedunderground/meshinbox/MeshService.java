@@ -1260,8 +1260,8 @@ public final class MeshService extends Service {
                 String text = reason.get();
                 return isBlank(text) ? Text.t("text_connection_lost", "Bluetooth connection lost.") : text;
             };
-            boolean linkLost = transport != null && transport.lost();
-            if (previouslyReady && !ready && (!linkLost || (paired && !isPaired()))) sessionFailures++;
+            boolean answered = transport != null && transport.linked() && !transport.lost();
+            if (previouslyReady && !ready && (answered || (paired && !isPaired()))) sessionFailures++;
             closeLink();
             if (mayReconnect() && sessionFailures < SESSION_FAILURE_LIMIT) {
                 scheduleRetry();
