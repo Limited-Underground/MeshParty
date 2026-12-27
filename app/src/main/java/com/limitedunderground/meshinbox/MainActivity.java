@@ -159,6 +159,11 @@ public final class MainActivity extends Activity {
     private AlertDialog feedbackDialog;
     private AlertDialog setupDialog;
     private AlertDialog startupDialog;
+    /** The open route window (0.2.10), what it shows and for whom. */
+    private AlertDialog routeDialog;
+    private LinearLayout routeBody;
+    private Network routeNetwork;
+    private RadioProtocol.Node routeNode;
     /** A channel (0.2.5) or contact (0.2.6) link that was scanned or opened from another app, waiting for its radio. */
     private String pendingLink;
     private boolean pendingLinkAnnounced;
@@ -374,6 +379,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (feedbackDialog != null) feedbackDialog.dismiss();
         if (setupDialog != null) setupDialog.dismiss();
+        if (routeDialog != null) routeDialog.dismiss();
         if (startupDialog != null) {
             startupDialog.setOnDismissListener(null);
             startupDialog.dismiss();
@@ -1136,6 +1142,7 @@ public final class MainActivity extends Activity {
             card.addView(label(getString(R.string.nodes_none), 13, muted, false), withTop(4));
             return;
         }
+        card.addView(label(getString(R.string.nodes_route_hint), 13, muted, false), withTop(2));
         boolean all = allNodes.contains(network);
         long now = System.currentTimeMillis();
         int shown = all ? sorted.size() : Math.min(NODES_SHOWN, sorted.size());
@@ -1145,6 +1152,7 @@ public final class MainActivity extends Activity {
             padding(row, 0, 6, 0, 6);
             row.addView(label(node.name(), 14, ink, false));
             row.addView(label(nodeDetails(node, now), 12, muted, false));
+            row.setOnClickListener(view -> showRoute(network, node));
             card.addView(row);
         }
         if (sorted.size() > NODES_SHOWN) {
@@ -1174,6 +1182,106 @@ public final class MainActivity extends Activity {
         if (snr != null) parts.add(getString(R.string.node_snr, String.format(Locale.getDefault(), "%.1f", snr)));
         parts.add(heardText(node.lastHeardMillis(), now));
         return String.join(" · ", parts);
+    }
+
+    /** The route to a node: checked over the mesh on Meshtastic, as the radio keeps it on MeshCore (0.2.10). */
+    void showRoute(Network network, RadioProtocol.Node node) {
+        if (routeDialog != null) return;
+        routeNetwork = network;
+        routeNode = node;
+        routeBody = vertical();
+        padding(routeBody, 24, 8, 24, 8);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(routeBody);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.route_title, node.name()))
+                .setView(scroll)
+                .setNegativeButton(R.string.dialog_ok, null);
+        if (network == Network.MESHTASTIC) builder.setPositiveButton(R.string.route_check, null);
+        routeDialog = builder.create();
+        routeDialog.setOnDismissListener(closed -> {
+            routeDialog = null;
+            routeBody = null;
+        });
+        refreshRoute();
+        routeDialog.show();
+        // Set here, so a tap keeps the window open for the answer.
+        Button check = routeDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (check != null) check.setOnClickListener(view -> {
+            String problem = service == null ? getString(R.string.service_starting) : service.checkRoute(node.id());
+            if (problem != null) notifyUser(problem);
+        });
+    }
+
+    private void refreshRoute() {
+        if (routeDialog == null) return;
+        RadioState state = radioState(routeNetwork);
+        for (RadioProtocol.Node node : state.nodes()) if (node.id().equals(routeNode.id())) routeNode = node;
+        RadioProtocol.RouteCheck check = service == null ? null : service.routeCheck(routeNetwork);
+        renderRoute(state.ready(), check != null && check.nodeId().equals(routeNode.id()) ? check : null);
+    }
+
+    void renderRoute(boolean connected, RadioProtocol.RouteCheck check) {
+        routeBody.removeAllViews();
+        if (!connected) {
+            routeLine(getString(R.string.route_disconnected), ink);
+            return;
+        }
+        Integer hops = routeNode.hops();
+        if (routeNetwork == Network.MESHCORE) {
+            routeLine(hops == null ? getString(R.string.route_meshcore_unknown) : hops == 0
+                    ? getString(R.string.route_meshcore_direct) : getString(R.string.route_meshcore_hops, hops), ink);
+            routeLine(getString(R.string.route_meshcore_note), muted);
+            return;
+        }
+        routeLine(hops == null ? getString(R.string.route_last_unknown) : hops == 0
+                ? getString(R.string.route_last_direct) : getString(R.string.route_last_hops, hops), ink);
+        if (check == null) {
+            routeLine(getString(R.string.route_help), muted);
+            return;
+        }
+        switch (check.state()) {
+            case RadioProtocol.RouteCheck.WAITING -> routeLine(getString(R.string.route_waiting), ink);
+            case RadioProtocol.RouteCheck.DONE -> {
+                addRoute(R.string.route_there, getString(R.string.route_you), check.there(), routeNode.name());
+                addRoute(R.string.route_back, routeNode.name(), check.back(), getString(R.string.route_you));
+            }
+            case RadioProtocol.RouteCheck.REFUSED ->
+                    routeLine(getString(R.string.route_refused, (int) check.error()), ink);
+            default -> routeLine(getString(R.string.route_no_answer), ink);
+        }
+    }
+
+    private void routeLine(String text, int color) {
+        routeBody.addView(label(text, 14, color, false), withTop(6));
+    }
+
+    /** One direction of a checked route: a line for each radio, with the signal it received. */
+    private void addRoute(int heading, String start, List<RadioProtocol.Hop> hops, String end) {
+        if (hops.isEmpty()) {
+            routeBody.addView(label(getString(heading), 14, ink, true), withTop(12));
+            routeLine(getString(R.string.route_not_reported), muted);
+            return;
+        }
+        int relays = hops.size() - 1;
+        routeBody.addView(label(getString(heading) + " · " + (relays == 0 ? getString(R.string.node_direct)
+                : getString(R.string.node_hops, relays)), 14, ink, true), withTop(12));
+        routeLine(start, ink);
+        for (int i = 0; i < hops.size(); i++) {
+            RadioProtocol.Hop hop = hops.get(i);
+            String name = i == relays ? end : hop.name() == null ? getString(R.string.route_unknown_radio) : hop.name();
+            routeLine("→ " + name + (hop.snr() == null ? "" : " · " + getString(R.string.node_snr,
+                    String.format(Locale.getDefault(), "%.1f", hop.snr()))), ink);
+        }
+    }
+
+    /** The sender of a message as a node its radio knows now, or null. */
+    private RadioProtocol.Node senderNode(Message message) {
+        if (message.outgoing() || message.senderId() == null) return null;
+        for (RadioProtocol.Node node : radioState(message.network()).nodes()) {
+            if (node.id().equals(message.senderId())) return node;
+        }
+        return null;
     }
 
     private String heardText(long when, long now) {
@@ -1812,6 +1920,8 @@ public final class MainActivity extends Activity {
 
     private void showMessageActions(Message message) {
         List<Integer> actions = new ArrayList<>();
+        RadioProtocol.Node sender = senderNode(message);
+        if (sender != null) actions.add(R.string.route_sender);
         actions.add(R.string.report_message);
         if (message.canBlockSender() || message.canBlockSenderName()) actions.add(R.string.report_sender);
         if (message.canBlockSender()) actions.add(R.string.block_sender);
@@ -1822,7 +1932,8 @@ public final class MainActivity extends Activity {
                 .setTitle(R.string.message_actions)
                 .setItems(labels, (dialog, position) -> {
                     int action = actions.get(position);
-                    if (action == R.string.block_sender) confirmBlockSender(message);
+                    if (action == R.string.route_sender) showRoute(message.network(), sender);
+                    else if (action == R.string.block_sender) confirmBlockSender(message);
                     else if (action == R.string.block_channel_sender_name) confirmBlockSenderName(message);
                     else if (action == R.string.mute_channel) confirmMuteChannel(message);
                     else chooseReportReason(message, action == R.string.report_sender);
@@ -2239,6 +2350,7 @@ public final class MainActivity extends Activity {
         } else if (screen == Screen.RADIOS) {
             renderRadioCards();
         }
+        refreshRoute();
         handlePendingLink();
         offerCreatedChannel();
     }

@@ -857,14 +857,15 @@ public final class MeshCoreProtocol implements RadioProtocol {
     }
 
     /**
-     * The contact as a node: its type, the path length the radio keeps for it (-1 = not known yet,
-     * sent by flood) and when the radio last updated it. MeshCore keeps no signal per contact.
+     * The contact as a node: its type, the path length the radio keeps for it (0xFF = not known yet,
+     * sent by flood; else the hop count in the low 6 bits and the size of each path entry, less one,
+     * in the top 2, where 3 is reserved) and when the radio last updated it. MeshCore keeps no signal per contact.
      */
     static Node contactNode(byte[] frame, String key, String prefix, String name) {
         int type = unsigned(frame[1 + PUBLIC_KEY_BYTES]);
         int kind = type >= Node.COMPANION && type <= Node.SENSOR ? type : Node.COMPANION;
-        int pathLength = frame[1 + PUBLIC_KEY_BYTES + 2];
-        Integer hops = pathLength >= 0 && pathLength <= 64 ? pathLength : null;
+        int pathLength = unsigned(frame[1 + PUBLIC_KEY_BYTES + 2]);
+        Integer hops = pathLength >> 6 != 3 ? pathLength & 63 : null;
         // Prefer when the radio last updated the contact, then the advert's own time; the radio's
         // clock can be unset, so keep only times that make sense.
         long millis = contactTime(frame, CONTACT_UPDATED_OFFSET);

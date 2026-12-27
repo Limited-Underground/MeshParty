@@ -39,7 +39,7 @@
     <header>
       <p class="publisher">Limited Underground</p>
       <h1>MeshParty Privacy Policy</h1>
-      <p class="date">Effective November 19, 2026 · Updated December 2, 2026</p>
+      <p class="date">Effective November 19, 2026 · Updated December 27, 2026</p>
     </header>
 
     <p>MeshParty is an Android app from Limited Underground for messaging with your own MeshCore and Meshtastic companion radios. Radio messaging works without a MeshParty account or an internet connection. In-app abuse reports and direct feedback use the internet to reach Limited Underground. The app contains no advertising or analytics, and it does not send automatic crash reports to Limited Underground.</p>
@@ -56,6 +56,8 @@
     <h2>Messages and local storage</h2>
     <p>MeshParty displays messages received from your connected radios. Android’s app-private storage holds up to 300 recent messages across both networks. Records include the message text, sending or receiving network, sender name or identifier, timestamp, direction, associated radio address, and destination details when available. Android also stores your app preferences locally.</p>
     <p>When you choose a destination and send a message, MeshParty transmits the text and the necessary destination information over Bluetooth to the selected radio. The radio sends it over its mesh according to its firmware and channel settings. The audience and protection of a message depend on which contact or channel you choose and how that network is configured. Limited Underground receives message text only if you choose to share it, such as in an abuse report.</p>
+
+    <p>When you tap <strong>Check route</strong> for a Meshtastic node, MeshParty asks your radio to send one route request (a traceroute) over the mesh. The request and its answer carry the node numbers of your radio, the node, and the radios in between, with signal readings, and other radios on that channel can read them. MeshParty shows the answer on your screen, does not save it, and does not send it to Limited Underground. MeshParty never sends a route request on its own.</p>
 
     <h2>Chat safety and abuse reports</h2>
     <p>MeshParty stores the version of the chat rules you accepted on your phone. When you block an identifiable sender, the app stores the mesh network, sender ID, and display label on your phone so it can hide matching incoming messages and alerts and remove the sender from your available destinations. MeshCore channel messages provide a display name. When you block a name, the app stores the name, channel label and slot, and associated radio address locally. It uses the name on that radio and channel to hide matching incoming messages and alerts. Channel mutes also apply on that phone. You can undo blocks and mutes in <strong>Settings → Chat safety</strong>.</p>

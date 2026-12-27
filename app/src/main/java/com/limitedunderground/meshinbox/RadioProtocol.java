@@ -48,6 +48,21 @@ public interface RadioProtocol {
         public static final int SENSOR = 4;
     }
 
+    /** One radio on a checked route: its name (null when it did not say) and how strongly it heard the one before. */
+    record Hop(String name, Float snr) {}
+
+    /**
+     * A route check to one node (0.2.10). there ends with that node, back ends with this radio;
+     * both are empty until DONE, and back stays empty when the node did not report the way back.
+     * error is the radio's code when REFUSED.
+     */
+    record RouteCheck(String nodeId, int state, List<Hop> there, List<Hop> back, long error) {
+        static final int WAITING = 0;
+        static final int DONE = 1;
+        static final int NO_ANSWER = 2;
+        static final int REFUSED = 3;
+    }
+
     interface Link {
         void write(byte[] frame);
         void read();
@@ -73,6 +88,8 @@ public interface RadioProtocol {
         default void channelRemoved(String channelId) {}
         /** The nodes this radio knows about, replacing the previous list. */
         default void nodes(List<Node> nodes) {}
+        /** The route check moved on. */
+        default void routeCheck(RouteCheck check) {}
         /** The radio reported new setup values (region, preset or names). */
         default void setupChanged() {}
         /** All setup changes were handed to the radio; it may now restart. */

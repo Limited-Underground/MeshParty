@@ -21,6 +21,15 @@ public final class MeshCoreNodesTest {
         check(flood.kind() == RadioProtocol.Node.COMPANION && flood.hops() == null, "unknown path has no hop count");
         check(flood.lastHeardMillis() == 0, "an unset radio clock reads as unknown");
 
+        // Newer firmware puts the size of each path entry in the top two bits: 2 hops of 2 and of 3 bytes.
+        for (int size : new int[] {1, 2}) {
+            RadioProtocol.Node longer = MeshCoreProtocol.contactNode(contact(2, size << 6 | 2, "Ridge", 0, updated),
+                    "dd".repeat(32), "dddddddddddd", "Ridge");
+            check(longer.hops() == 2, "hop count without the entry size");
+        }
+        check(MeshCoreProtocol.contactNode(contact(2, 0xc2, "Ridge", 0, updated), "dd".repeat(32), "dddddddddddd",
+                "Ridge").hops() == null, "the reserved entry size has no hop count");
+
         RadioProtocol.Node direct = MeshCoreProtocol.contactNode(contact(9, 0, "Odd", 1_650_000_000L, 0),
                 "cc".repeat(32), "cccccccccccc", "Odd");
         check(direct.kind() == RadioProtocol.Node.COMPANION && direct.hops() == 0, "unknown type reads as companion; 0 is direct");

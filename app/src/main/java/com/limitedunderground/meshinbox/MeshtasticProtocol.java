@@ -30,6 +30,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     private static final int ROUTING = 5;
     private static final int ADMIN = 6;
     private static final int TELEMETRY = 67;
+    private static final int TRACEROUTE = 70;
     private static final int POWERED = 101;
     private static final int LORA_CONFIG_TYPE = 5;
     private static final int ADMIN_BAD_SESSION_KEY = 36;
@@ -38,6 +39,9 @@ final class MeshtasticProtocol implements RadioProtocol {
     private static final int ROLE_SECONDARY = 2;
     private static final int ROLE_DISABLED = 0;
     private static final int MAX_RETRANSMIT = 5;
+    private static final int NO_RESPONSE = 8;
+    /** What a radio writes in a route for a signal it does not know. */
+    private static final int UNKNOWN_SNR = -128;
     // Leave space for protobuf and public-key encryption overhead on the air.
     private static final int TEXT_LIMIT = 200;
     private static final byte[] EMPTY_PUBLIC_KEY = new byte[32];
@@ -94,6 +98,10 @@ final class MeshtasticProtocol implements RadioProtocol {
     private ContactLink.Contact addingContact;
     private final Set<Long> contactRequests = new HashSet<>();
     private long contactAddRequest;
+    /** The last route check (0.2.10) and its request; a late answer still counts until the next check. */
+    private RouteCheck routeCheck;
+    private long routeRequest;
+    private long routeTarget;
 
     @Override public UUID serviceId() { return SERVICE; }
     @Override public UUID writeId() { return TO_RADIO; }
@@ -139,6 +147,9 @@ final class MeshtasticProtocol implements RadioProtocol {
         addingContact = null;
         contactRequests.clear();
         contactAddRequest = 0;
+        routeCheck = null;
+        routeRequest = 0;
+        routeTarget = 0;
         adminRequests.clear();
         regionRules.clear();
         channels.clear();
@@ -232,6 +243,8 @@ final class MeshtasticProtocol implements RadioProtocol {
                 events.delivery(packetId, FAILED);
             } else if (queue.number(1) == 0 && pending.containsKey(packetId)) {
                 events.delivery(packetId, SENT);
+            } else if (queue.number(1) != 0 && isWaitingRoute(packetId)) {
+                endRoute(RouteCheck.REFUSED, queue.number(1));
             }
         }
     }
@@ -400,6 +413,12 @@ final class MeshtasticProtocol implements RadioProtocol {
             }
             return;
         }
+        if (port == TRACEROUTE) {
+            if (to == ownNode && from == routeTarget && routeRequest != 0 && data.number(6) == routeRequest) {
+                receiveRoute(data.binary(2));
+            }
+            return;
+        }
         if (!isNode(from) || from == ownNode || (to != BROADCAST && to != ownNode)) return;
 
         if (port == NODE_INFO) {
@@ -462,6 +481,14 @@ final class MeshtasticProtocol implements RadioProtocol {
             } else {
                 failSetup(() -> Text.t("text_setup_refused_code", "The radio refused the settings (routing code %1$d).", error));
             }
+            return;
+        }
+        if (isWaitingRoute(requestId)) {
+            Proto routing = Proto.parse(data.binary(2));
+            long error = routing.number(3);
+            // An acknowledgement without an error only means the request is on its way.
+            if (error == MAX_RETRANSMIT || error == NO_RESPONSE) endRoute(RouteCheck.NO_ANSWER, 0);
+            else if (error != 0) endRoute(RouteCheck.REFUSED, error);
             return;
         }
         Route route = pending.get(requestId);
@@ -1088,6 +1115,82 @@ final class MeshtasticProtocol implements RadioProtocol {
         return id;
     }
 
+    /**
+     * Asks the mesh for the route to a node (Meshtastic traceroute): one small request, only when
+     * the user asks. The radio fills in its own hop limit. It takes one such request in 30 seconds
+     * and stable firmware drops more without an error; MeshService keeps to that. Returns the request's ID.
+     */
+    long checkRoute(String nodeId) {
+        if (!ready || link == null) throw new IllegalStateException(Text.t("text_mt_not_connected", "Meshtastic is not connected."));
+        if (routeCheck != null && routeCheck.state() == RouteCheck.WAITING) {
+            throw new IllegalStateException(Text.t("text_route_running", "A route check is already running."));
+        }
+        long target = 0;
+        for (Node node : advertisedNodes) {
+            if (node.id().equals(nodeId)) target = Long.parseLong(node.shortId().substring(1), 16);
+        }
+        Peer peer = peers.get(target);
+        int channel = peer == null ? 0 : peer.channel();
+        if (target == 0 || !channels.containsKey(channel)) {
+            throw new IllegalArgumentException(Text.t("text_route_unavailable", "Your radio cannot check the route to this node."));
+        }
+        long id;
+        do {
+            id = Integer.toUnsignedLong(random.nextInt());
+        } while (id == 0 || pending.containsKey(id) || adminRequests.contains(id) || id == routeRequest);
+        byte[] data = new ProtoWriter().varintField(1, TRACEROUTE).binaryField(2, new byte[0]).varintField(3, 1).bytes();
+        ProtoWriter packet = new ProtoWriter().fixed32Field(2, target).varintField(3, channel)
+                .binaryField(4, data).fixed32Field(6, id).varintField(10, 1);
+        link.write(new ProtoWriter().binaryField(1, packet.bytes()).bytes());
+        routeRequest = id;
+        routeTarget = target;
+        publishRoute(new RouteCheck(nodeId, RouteCheck.WAITING, List.of(), List.of(), 0));
+        return id;
+    }
+
+    /** Ends this route check if no answer came. */
+    void expireRoute(long request) {
+        if (isWaitingRoute(request)) endRoute(RouteCheck.NO_ANSWER, 0);
+    }
+
+    private boolean isWaitingRoute(long request) {
+        return routeRequest != 0 && request == routeRequest && routeCheck.state() == RouteCheck.WAITING;
+    }
+
+    private void endRoute(int state, long error) {
+        publishRoute(new RouteCheck(routeCheck.nodeId(), state, List.of(), List.of(), error));
+    }
+
+    private void publishRoute(RouteCheck next) {
+        routeCheck = next;
+        if (events != null) events.routeCheck(next);
+    }
+
+    /** RouteDiscovery: route 1, snr_towards 2, route_back 3, snr_back 4 (signals are dB times 4). */
+    private void receiveRoute(byte[] route) throws MalformedProtobuf {
+        List<Hop> there = hops(Proto.repeatedFixed32(route, 1), Proto.repeatedNumbers(route, 2), routeTarget);
+        List<Long> back = Proto.repeatedFixed32(route, 3);
+        List<Long> backSignals = Proto.repeatedNumbers(route, 4);
+        // Older firmware does not record the way back.
+        List<Hop> returned = back.isEmpty() && backSignals.isEmpty() ? List.of() : hops(back, backSignals, ownNode);
+        publishRoute(new RouteCheck(routeCheck.nodeId(), RouteCheck.DONE, there, returned, 0));
+        routeRequest = 0;
+    }
+
+    private List<Hop> hops(List<Long> relays, List<Long> signals, long end) {
+        List<Long> numbers = new ArrayList<>(relays);
+        numbers.add(end);
+        List<Hop> hops = new ArrayList<>(numbers.size());
+        for (int i = 0; i < numbers.size(); i++) {
+            long number = numbers.get(i);
+            Peer peer = peers.get(number);
+            String name = peer != null ? peer.name() : isNode(number) ? nodeLabel(number) : null;
+            Long signal = i < signals.size() ? signals.get(i) : null;
+            hops.add(new Hop(name, signal == null || signal == UNKNOWN_SNR ? null : signal / 4f));
+        }
+        return List.copyOf(hops);
+    }
+
     private static boolean isNode(long number) {
         return number > 3 && number < BROADCAST;
     }
@@ -1173,6 +1276,18 @@ final class MeshtasticProtocol implements RadioProtocol {
             for (byte[] run : packed) {
                 Cursor cursor = new Cursor(run);
                 while (cursor.position < run.length) values.add(cursor.varint());
+            }
+            return values;
+        }
+
+        /** Every value of a repeated fixed32 field, packed as proto3 writes it. */
+        static List<Long> repeatedFixed32(byte[] bytes, int wanted) throws MalformedProtobuf {
+            List<Long> values = new ArrayList<>();
+            for (byte[] run : repeatedBinary(bytes, wanted)) {
+                if (run.length % 4 != 0) throw new MalformedProtobuf();
+                for (int i = 0; i < run.length; i += 4) {
+                    values.add((run[i] & 0xffL) | (run[i + 1] & 0xffL) << 8 | (run[i + 2] & 0xffL) << 16 | (run[i + 3] & 0xffL) << 24);
+                }
             }
             return values;
         }
