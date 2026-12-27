@@ -334,6 +334,10 @@
     <string name="text_setup_sent">Settings sent. The radio may restart; MeshParty reconnects and checks them.</string>
     <string name="text_connection_lost">Bluetooth connection lost.</string>
     <string name="text_status_reconnect_in">Reconnecting in %1$d s</string>
+    <string name="text_status_waiting_radio">Waiting for radio…</string>
+    <string name="text_status_bluetooth_off">Bluetooth is off</string>
+    <string name="text_notice_bluetooth_off">Bluetooth was turned off on this phone.</string>
+    <string name="text_notice_bluetooth_wait">MeshParty reconnects when Bluetooth is on again.</string>
     <string name="text_setup_not_kept">The radio did not keep the new settings. Open Set up radio to check them.</string>
     <string name="text_setup_done_meshcore">Radio set up: %1$s, name %2$s.</string>
     <string name="text_setup_custom_settings">custom settings</string>

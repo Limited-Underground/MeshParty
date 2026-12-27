@@ -7,9 +7,12 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.pm.PackageManager;
@@ -19,6 +22,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 import com.limitedunderground.meshinbox.MeshDiagnostics.Event;
@@ -120,6 +124,13 @@ public final class MeshService extends Service {
     // Includes Android's first protected GATT operation and the full radio configuration sync.
     private static final long SYNC_TIMEOUT_MS = 90_000;
     private static final int[] RECONNECT_SECONDS = {1, 2, 4, 8, 16};
+    // After the quick tries Android waits for the radio itself (I-450). This is only the pause before
+    // waiting again when that ends with an error.
+    private static final int WAIT_AGAIN_SECONDS = 60;
+    // A radio that answers but cannot start a session, or whose pairing was removed, is given up after
+    // this many tries, so Android does not ask to pair again and again. A lost link does not count:
+    // at the edge of its range a radio may drop out many times.
+    private static final int SESSION_FAILURE_LIMIT = 5;
     private static final long SETUP_CONFIRM_TIMEOUT_MS = 120_000;
     private static final long SETUP_READBACK_DELAY_MS = 4_000;
     // Longer than Meshtastic's retries and MeshCore's own acknowledgement wait.
@@ -142,11 +153,33 @@ public final class MeshService extends Service {
             (prefs, key) -> {
                 if ("reconnect".equals(key) && !prefs.getBoolean("reconnect", true)) {
                     for (Session session : sessions.values()) {
-                        if (session.pendingRetry != null) session.deactivate(() -> Text.t("text_status_offline", "Offline"));
+                        if (session.waitsToReconnect()) session.deactivate(() -> Text.t("text_status_offline", "Offline"));
                     }
                     publishRadioState();
                 }
             };
+    /** Android does not always report the end of a connection when Bluetooth is switched off (I-560). */
+    private final BroadcastReceiver bluetoothReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) return;
+            int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+            if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
+                for (Session session : sessions.values()) session.bluetoothOff();
+            } else if (state == BluetoothAdapter.STATE_ON) {
+                for (Session session : sessions.values()) session.bluetoothOn();
+            } else {
+                return;
+            }
+            publishRadioState();
+        }
+    };
+
+    /** What a radio card shows while no radio is connected. */
+    private record Card(String name, String address, Supplier<String> notice) {}
+
+    /** The cards of a service that ended while the screen was being rebuilt, for the next one (I-561). */
+    private static Map<Network, Card> keptCards = Map.of();
 
     private SharedPreferences settings;
     private SharedPreferences storage;
@@ -157,6 +190,7 @@ public final class MeshService extends Service {
     private long nextMessageId = 1;
     private boolean foreground;
     private boolean startPending;
+    private boolean keepCards;
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -170,12 +204,36 @@ public final class MeshService extends Service {
         storage = getSharedPreferences("messages", MODE_PRIVATE);
         moderation = new ChatModeration(settings);
         notifications = getSystemService(NotificationManager.class);
-        for (Network network : Network.values()) sessions.put(network, new Session(network));
+        for (Network network : Network.values()) {
+            Session session = new Session(network);
+            Card card = keptCards.get(network);
+            if (card != null) {
+                session.name = card.name();
+                session.address = card.address();
+                session.notice = card.notice();
+            }
+            sessions.put(network, session);
+        }
         loadHistory();
         // An upgrade has no saved counts. Existing history starts read.
         unread = UnreadCounts.read(storage.getString("unread", "[]"));
         createNotificationChannels();
         settings.registerOnSharedPreferenceChangeListener(preferenceListener);
+        registerReceiver(bluetoothReceiver, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
+    }
+
+    /**
+     * The screen is being rebuilt, for example for another language or theme. Without a radio in use
+     * Android ends this service meanwhile, so what the radio cards show is handed to the next one.
+     */
+    void screenRebuilding() {
+        keepCards = true;
+    }
+
+    /** A screen is attached: from here on, closing the app clears the cards again. */
+    void screenAttached() {
+        keepCards = false;
+        keptCards = Map.of();
     }
 
     /**
@@ -237,7 +295,8 @@ public final class MeshService extends Service {
                 return START_NOT_STICKY;
             }
             for (Session session : sessions.values()) {
-                if (session.active && session.transport == null && session.pendingRetry == null) {
+                if (session.active && session.transport == null && session.pendingRetry == null
+                        && !session.waitingForBluetooth) {
                     session.beginConnection();
                 }
             }
@@ -251,6 +310,14 @@ public final class MeshService extends Service {
     @Override
     public void onDestroy() {
         settings.unregisterOnSharedPreferenceChangeListener(preferenceListener);
+        unregisterReceiver(bluetoothReceiver);
+        if (keepCards) {
+            EnumMap<Network, Card> cards = new EnumMap<>(Network.class);
+            for (Session session : sessions.values()) {
+                cards.put(session.network, new Card(session.name, session.address, session.notice));
+            }
+            keptCards = cards;
+        }
         for (Session session : sessions.values()) session.deactivate(() -> Text.t("text_status_offline", "Offline"));
         listeners.clear();
         if (foreground) stopForeground(STOP_FOREGROUND_REMOVE);
@@ -370,7 +437,8 @@ public final class MeshService extends Service {
         String address = device.getAddress();
         for (Session other : sessions.values()) {
             if (other != session && other.active && address.equals(other.address)) {
-                session.notice = () -> Text.t("text_notice_already_assigned", "This radio is already assigned to %1$s.", other.network.label());
+                Network assigned = other.network;
+                session.notice = () -> Text.t("text_notice_already_assigned", "This radio is already assigned to %1$s.", assigned.label());
                 publish();
                 return;
             }
@@ -826,7 +894,12 @@ public final class MeshService extends Service {
         for (Session session : sessions.values()) {
             if (session.ready) connected.add(session.network.label());
         }
-        String text = connected.isEmpty() ? Text.t("text_notification_active", "Bluetooth radio connections active")
+        List<String> waiting = new ArrayList<>();
+        for (Session session : sessions.values()) {
+            if (session.waitsToReconnect()) waiting.add(session.network.label() + " · " + session.status.get());
+        }
+        String text = connected.isEmpty() && !waiting.isEmpty() ? String.join(", ", waiting)
+                : connected.isEmpty() ? Text.t("text_notification_active", "Bluetooth radio connections active")
                 : connected.size() == 1 ? Text.t("text_notification_connected_one", "Connected to %1$s", connected.get(0))
                 : Text.t("text_notification_connected_two", "Connected to %1$s and %2$s", connected.get(0), connected.get(1));
         return new Notification.Builder(this, CONNECTION_CHANNEL)
@@ -963,7 +1036,10 @@ public final class MeshService extends Service {
         private boolean active;
         private boolean ready;
         private boolean previouslyReady;
+        private boolean paired;
         private int retryAttempt;
+        private int sessionFailures;
+        private boolean waitingForBluetooth;
         private long generation;
         private BluetoothDevice device;
         private BleTransport transport;
@@ -993,7 +1069,9 @@ public final class MeshService extends Service {
 
         private void beginConnection() {
             long token = ++generation;
-            status = retryAttempt == 0 ? () -> Text.t("text_status_connecting", "Connecting…") : () -> Text.t("text_status_reconnecting", "Reconnecting…");
+            boolean waiting = waitsForRadio();
+            if (waiting) status = () -> Text.t("text_status_waiting_radio", "Waiting for radio…");
+            else status = retryAttempt == 0 ? () -> Text.t("text_status_connecting", "Connecting…") : () -> Text.t("text_status_reconnecting", "Reconnecting…");
             protocol = network == Network.MESHTASTIC
                     ? new MeshtasticProtocol() : new MeshCoreProtocol();
             transport = new BleTransport(MeshService.this, protocol, radio, new BleTransport.Listener() {
@@ -1037,7 +1115,7 @@ public final class MeshService extends Service {
                     fail(token, reason, null);
                 }
             });
-            transport.connect(device);
+            transport.connect(device, waiting);
             publishRadioState();
         }
 
@@ -1050,7 +1128,9 @@ public final class MeshService extends Service {
                     MeshDiagnostics.record(Event.PROTOCOL_READY, radio);
                     ready = true;
                     previouslyReady = true;
+                    paired = isPaired();
                     retryAttempt = 0;
+                    sessionFailures = 0;
                     status = () -> Text.t("text_status_connected", "Connected");
                     notice = () -> "";
                     if (protocol instanceof MeshtasticProtocol meshtastic && expectedSetup == null) {
@@ -1180,22 +1260,93 @@ public final class MeshService extends Service {
                 String text = reason.get();
                 return isBlank(text) ? Text.t("text_connection_lost", "Bluetooth connection lost.") : text;
             };
+            boolean answered = transport != null && transport.linked() && !transport.lost();
+            if (previouslyReady && !ready && (answered || (paired && !isPaired()))) sessionFailures++;
             closeLink();
-            if (previouslyReady && settings.getBoolean("reconnect", true) && hasConnectPermission()
-                    && retryAttempt < RECONNECT_SECONDS.length) {
-                int delaySeconds = RECONNECT_SECONDS[retryAttempt++];
-                status = () -> Text.t("text_status_reconnect_in", "Reconnecting in %1$d s", delaySeconds);
-                MeshDiagnostics.record(Event.RECONNECT_SCHEDULED, radio, delaySeconds);
-                pendingRetry = () -> {
-                    pendingRetry = null;
-                    beginConnection();
-                };
-                main.postDelayed(pendingRetry, delaySeconds * 1_000L);
+            if (mayReconnect() && sessionFailures < SESSION_FAILURE_LIMIT) {
+                scheduleRetry();
             } else {
                 active = false;
                 status = () -> Text.t("text_status_offline", "Offline");
             }
             publishRadioState();
+        }
+
+        private boolean mayReconnect() {
+            return previouslyReady && settings.getBoolean("reconnect", true) && hasConnectPermission();
+        }
+
+        private boolean isPaired() {
+            try {
+                return device != null && device.getBondState() == BluetoothDevice.BOND_BONDED;
+            } catch (SecurityException error) {
+                return false;
+            }
+        }
+
+        /** The quick tries are used up: the next connection waits until the radio is in reach. */
+        private boolean waitsForRadio() {
+            return retryAttempt > RECONNECT_SECONDS.length;
+        }
+
+        /** Not connected, and nothing under way except waiting for a retry, the radio or Bluetooth. */
+        private boolean waitsToReconnect() {
+            return active && !ready && (pendingRetry != null || waitingForBluetooth
+                    || (waitsForRadio() && transport != null && !transport.linked()));
+        }
+
+        private void scheduleRetry() {
+            if (!waitsForRadio() && !getSystemService(PowerManager.class).isInteractive()) {
+                // The phone may sleep before a quick try's timer runs. Android's own waiting works
+                // while it sleeps, so start that straight away.
+                retryAttempt = RECONNECT_SECONDS.length + 1;
+                beginConnection();
+                return;
+            }
+            int delaySeconds;
+            if (retryAttempt < RECONNECT_SECONDS.length) delaySeconds = RECONNECT_SECONDS[retryAttempt];
+            else delaySeconds = waitsForRadio() ? WAIT_AGAIN_SECONDS : 1;
+            if (!waitsForRadio()) retryAttempt++;
+            status = () -> Text.t("text_status_reconnect_in", "Reconnecting in %1$d s", delaySeconds);
+            MeshDiagnostics.record(Event.RECONNECT_SCHEDULED, radio, delaySeconds);
+            pendingRetry = () -> {
+                pendingRetry = null;
+                beginConnection();
+            };
+            main.postDelayed(pendingRetry, delaySeconds * 1_000L);
+        }
+
+        private void cancelRetry() {
+            if (pendingRetry == null) return;
+            main.removeCallbacks(pendingRetry);
+            pendingRetry = null;
+        }
+
+        /** The phone's Bluetooth goes off: every link is gone, whether or not Android reports it. */
+        private void bluetoothOff() {
+            if (!active || waitingForBluetooth) return;
+            MeshDiagnostics.record(Event.BLUETOOTH_OFF, radio);
+            if (!mayReconnect()) {
+                deactivate(() -> Text.t("text_status_offline", "Offline"));
+                notice = () -> Text.t("text_notice_bluetooth_off", "Bluetooth was turned off on this phone.");
+                return;
+            }
+            cancelRetry();
+            closeLink();
+            waitingForBluetooth = true;
+            status = () -> Text.t("text_status_bluetooth_off", "Bluetooth is off");
+            notice = () -> Text.t("text_notice_bluetooth_wait", "MeshParty reconnects when Bluetooth is on again.");
+        }
+
+        private void bluetoothOn() {
+            if (!waitingForBluetooth) return;
+            MeshDiagnostics.record(Event.BLUETOOTH_ON, radio);
+            waitingForBluetooth = false;
+            retryAttempt = 0;
+            sessionFailures = 0;
+            notice = () -> "";
+            if (mayReconnect()) scheduleRetry();
+            else deactivate(() -> Text.t("text_status_offline", "Offline"));
         }
 
         private String rejectSend(String userNotice) {
@@ -1249,11 +1400,10 @@ public final class MeshService extends Service {
             active = false;
             previouslyReady = false;
             retryAttempt = 0;
+            sessionFailures = 0;
+            waitingForBluetooth = false;
             status = newStatus;
-            if (pendingRetry != null) {
-                main.removeCallbacks(pendingRetry);
-                pendingRetry = null;
-            }
+            cancelRetry();
             closeLink();
         }
 

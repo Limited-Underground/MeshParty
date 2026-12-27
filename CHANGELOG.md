@@ -2,6 +2,12 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
+## Unreleased
+
+- Reconnecting: after five quick tries MeshParty now waits for the radio, for as long as it takes, and connects again when it is back in reach. Before, it gave up after about half a minute (I-450). The Radios screen shows "Waiting for radio…"; **Disconnect** or the "Reconnect after a connection drops" setting ends the waiting. With the screen off it waits this way from the start, because quick tries do not run while the phone sleeps. If the radio answers but its session cannot start, or its pairing was removed, MeshParty stops after five tries.
+- Switching the phone's Bluetooth off shows on the radio card at once, instead of a connection that is no longer there, and MeshParty reconnects when Bluetooth is on again (I-560).
+- Changing the app language or appearance with no radio connected keeps the radio's name and last notice on the Radios screen (I-561).
+
 ## 0.2.10 (version code 21), in progress
 
 - Route check: tap a node on the Radios screen, or choose **Route to sender** in a message's actions, to see the way to it. On Meshtastic, **Check route** asks the mesh (a traceroute) and lists each radio on the way there and back with its signal. MeshParty sends this one small request only when you tap the button, with at least 30 seconds between requests and your radio's own hop limit. On MeshCore the window shows how many repeaters are on the route your radio keeps, and nothing is sent.

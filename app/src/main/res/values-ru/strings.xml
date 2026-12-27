@@ -322,6 +322,10 @@
     <string name="text_setup_sent">Настройки отправлены. Радиостанция может перезапуститься; MeshParty переподключится и проверит их.</string>
     <string name="text_connection_lost">Подключение Bluetooth потеряно.</string>
     <string name="text_status_reconnect_in">Переподключение через %1$d с</string>
+    <string name="text_status_waiting_radio">Ожидание радиостанции…</string>
+    <string name="text_status_bluetooth_off">Bluetooth выключен</string>
+    <string name="text_notice_bluetooth_off">Bluetooth на этом телефоне выключен.</string>
+    <string name="text_notice_bluetooth_wait">MeshParty переподключится, когда Bluetooth снова включится.</string>
     <string name="text_setup_not_kept">Радиостанция не сохранила новые настройки. Откройте «Настроить радиостанцию», чтобы проверить их.</string>
     <string name="text_setup_done_meshcore">Радиостанция настроена: %1$s, имя %2$s.</string>
     <string name="text_setup_custom_settings">пользовательские настройки</string>

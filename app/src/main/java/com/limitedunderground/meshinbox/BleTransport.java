@@ -77,6 +77,8 @@ public final class BleTransport implements RadioProtocol.Link {
     private int attMtu = DEFAULT_ATT_MTU;
     private int writeType;
     private boolean firstOperation;
+    private boolean linked;
+    private boolean lost;
 
     public BleTransport(Context context, RadioProtocol protocol, Radio radio, Listener listener) {
         this.context = context.getApplicationContext();
@@ -85,12 +87,18 @@ public final class BleTransport implements RadioProtocol.Link {
         this.listener = listener;
     }
 
-    public void connect(BluetoothDevice device) {
+    /**
+     * Opens the link. With {@code whenAvailable}, Android waits in low power, without a time limit,
+     * and connects once the radio is in reach; otherwise the attempt ends after a timeout.
+     */
+    public void connect(BluetoothDevice device, boolean whenAvailable) {
         disconnect();
+        linked = false;
+        lost = false;
         stage = Stage.CONNECTING;
         MeshDiagnostics.record(Event.GATT_CONNECT_STARTED, radio);
         try {
-            gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE);
+            gatt = device.connectGatt(context, whenAvailable, callback, BluetoothDevice.TRANSPORT_LE);
         } catch (SecurityException error) {
             failSetup(() -> Text.t("text_ble_permission", "Allow Nearby devices permission to connect to this radio."));
             return;
@@ -100,7 +108,17 @@ public final class BleTransport implements RadioProtocol.Link {
             fail(() -> Text.t("text_ble_start_failed", "Android could not start the Bluetooth connection."));
             return;
         }
-        armTimeout(CONNECT_TIMEOUT_MS, () -> Text.t("text_ble_connect_timeout", "Connecting to the radio timed out."));
+        if (!whenAvailable) armTimeout(CONNECT_TIMEOUT_MS, () -> Text.t("text_ble_connect_timeout", "Connecting to the radio timed out."));
+    }
+
+    /** True once the radio answered this connection, also after it ended. */
+    boolean linked() {
+        return linked;
+    }
+
+    /** True when Android reported that the connection ended or never came up, for example out of reach. */
+    boolean lost() {
+        return lost;
     }
 
     /** Releases this connection and discards its operations after an explicit disconnect. */
@@ -340,8 +358,10 @@ public final class BleTransport implements RadioProtocol.Link {
                 if (failed || newState == BluetoothProfile.STATE_DISCONNECTED) {
                     Event event = stage == Stage.CONNECTING ? Event.GATT_CONNECT_FAILED : Event.GATT_DISCONNECTED;
                     MeshDiagnostics.record(event, radio, status);
+                    lost = true;
                     fail(() -> failed ? statusReason(Text.t("text_ble_connection_ended", "The Bluetooth connection ended"), status) : Text.t("text_ble_radio_disconnected", "The Bluetooth radio disconnected."));
                 } else if (newState == BluetoothProfile.STATE_CONNECTED && stage == Stage.CONNECTING) {
+                    linked = true;
                     MeshDiagnostics.record(Event.GATT_CONNECTED, radio);
                     negotiateMtu();
                 }
