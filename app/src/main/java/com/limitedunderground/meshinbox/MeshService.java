@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import com.limitedunderground.meshinbox.MeshDiagnostics.Event;
 import com.limitedunderground.meshinbox.MeshDiagnostics.Radio;
@@ -123,6 +124,10 @@ public final class MeshService extends Service {
     private static final long SETUP_READBACK_DELAY_MS = 4_000;
     // Longer than Meshtastic's retries and MeshCore's own acknowledgement wait.
     private static final long DELIVERY_TIMEOUT_MS = 180_000;
+    // Meshtastic firmware drops a second traceroute within 30 seconds without an error, counted
+    // from when it got the first; the margin covers a slow Bluetooth write.
+    static final long ROUTE_CHECK_INTERVAL_MS = 35_000;
+    static final long ROUTE_CHECK_TIMEOUT_MS = 60_000;
 
     private final LocalBinder binder = new LocalBinder();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -743,6 +748,32 @@ public final class MeshService extends Service {
         return null;
     }
 
+    /** The last route check on this connection, or null. */
+    RadioProtocol.RouteCheck routeCheck(Network network) {
+        return sessions.get(network).routeCheck;
+    }
+
+    /** Checks the route to a Meshtastic node (0.2.10), only when the user asks. Returns a problem, or null once sent. */
+    String checkRoute(String nodeId) {
+        Session session = sessions.get(Network.MESHTASTIC);
+        if (!(session.protocol instanceof MeshtasticProtocol meshtastic)) return Text.t("text_mt_not_connected", "Meshtastic is not connected.");
+        long now = SystemClock.elapsedRealtime();
+        long wait = session.nextRouteCheck - now;
+        try {
+            if (wait > 0) {
+                return Text.t("text_route_wait", "Your radio takes one route check every 30 seconds. Try again in %1$d s.", (int) ((wait + 999) / 1000));
+            }
+            long request = meshtastic.checkRoute(nodeId);
+            session.nextRouteCheck = now + ROUTE_CHECK_INTERVAL_MS;
+            main.postDelayed(() -> {
+                if (session.protocol == meshtastic) meshtastic.expireRoute(request);
+            }, ROUTE_CHECK_TIMEOUT_MS);
+            return null;
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            return error.getMessage() == null ? Text.t("text_route_send_failed", "The route check could not be sent to the radio.") : error.getMessage();
+        }
+    }
+
     private void publish() {
         for (Runnable listener : List.copyOf(listeners)) listener.run();
     }
@@ -944,6 +975,9 @@ public final class MeshService extends Service {
         private List<RadioProtocol.Destination> destinations = List.of();
         private List<RadioProtocol.Node> nodes = List.of();
         private RadioProtocol.Health health;
+        private RadioProtocol.RouteCheck routeCheck;
+        /** Kept across reconnects, as the radio keeps counting. */
+        private long nextRouteCheck;
         /** Send ID from the protocol to the message it belongs to, until delivery is final. */
         private final Map<Long, Long> deliveries = new HashMap<>();
 
@@ -1090,6 +1124,13 @@ public final class MeshService extends Service {
                 }
 
                 @Override
+                public void routeCheck(RadioProtocol.RouteCheck check) {
+                    if (!isCurrent(token)) return;
+                    routeCheck = check;
+                    publish();
+                }
+
+                @Override
                 public void setupChanged() {
                     if (!isCurrent(token)) return;
                     checkSetup();
@@ -1218,6 +1259,7 @@ public final class MeshService extends Service {
             destinations = List.of();
             nodes = List.of();
             health = null;
+            routeCheck = null;
             // The link is gone: nothing more will arrive for messages still waiting.
             for (Long messageId : List.copyOf(deliveries.values())) settleDelivery(messageId);
             deliveries.clear();

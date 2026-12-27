@@ -182,6 +182,34 @@ public class LanguageLayoutTest {
     }
 
     @Test
+    public void routeWindowsFit() {
+        // 0.2.10 route check: every state of the window, on both networks.
+        RadioProtocol.Node node = new RadioProtocol.Node("node:11223344", "Weekend hikers, Velebit 2026", "!11223344",
+                RadioProtocol.Node.MESHTASTIC, 0, 6.5f, 2);
+        List<RadioProtocol.Hop> hops = List.of(new RadioProtocol.Hop("Hilltop repeater above the lake", 6.5f),
+                new RadioProtocol.Hop(null, null), new RadioProtocol.Hop("Weekend hikers, Velebit 2026", -12.5f));
+        checkRoute(MeshService.Network.MESHTASTIC, node, null);
+        for (int state = RadioProtocol.RouteCheck.WAITING; state <= RadioProtocol.RouteCheck.REFUSED; state++) {
+            boolean done = state == RadioProtocol.RouteCheck.DONE;
+            checkRoute(MeshService.Network.MESHTASTIC, node, new RadioProtocol.RouteCheck(node.id(), state,
+                    done ? hops : List.of(), List.of(), 6));
+        }
+        checkRoute(MeshService.Network.MESHTASTIC, node, new RadioProtocol.RouteCheck(node.id(),
+                RadioProtocol.RouteCheck.DONE, hops, hops, 0));
+        for (Integer count : new Integer[] {null, 0, 3}) {
+            checkRoute(MeshService.Network.MESHCORE, new RadioProtocol.Node("aa", "Hilltop", "aaaaaaaa",
+                    RadioProtocol.Node.REPEATER, 0, null, count), null);
+        }
+    }
+
+    private void checkRoute(MeshService.Network network, RadioProtocol.Node node, RadioProtocol.RouteCheck check) {
+        activity.showRoute(network, node);
+        activity.renderRoute(true, check);
+        checkDialog((AlertDialog) ShadowDialog.getLatestDialog(), "route " + network + " " + check);
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test
     public void languageChoiceShowsEachLanguageOnOneLine() {
         int width = dialogWidth();
         for (AppLanguage language : AppLanguage.values()) {
