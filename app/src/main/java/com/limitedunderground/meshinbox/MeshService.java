@@ -87,6 +87,12 @@ public final class MeshService extends Service {
             return outgoing && delivery == RadioProtocol.FAILED && replyTo != null;
         }
 
+        /** The other network's copy of a message sent to both at once (0.3.0). */
+        public boolean sentTogetherWith(Message earlier) {
+            return outgoing && earlier.outgoing && network != earlier.network && id == earlier.id + 1
+                    && timestampMillis == earlier.timestampMillis && body.equals(earlier.body);
+        }
+
         public boolean canBlockSender() {
             return !outgoing && senderId != null;
         }
@@ -485,37 +491,80 @@ public final class MeshService extends Service {
         publishRadioState();
     }
 
+    /** Sends a message on one network. Returns a problem, or null once the radio has it. */
     public String send(Network network, RadioProtocol.Destination destination, String body) {
-        Session session = sessions.get(network);
-        if (!chatRulesAccepted()) return session.rejectSend(text(R.string.chat_rules_required_to_send));
-        if (!session.ready) return session.rejectSend(Text.t("text_connect_radio_first", "Connect the %1$s radio first.", network.label()));
-        if (isBlank(body)) return session.rejectSend(Text.t("text_enter_message", "Enter a message."));
-        if (destination == null) return session.rejectSend(Text.t("text_choose_destination_on", "Choose a destination on %1$s.", network.label()));
+        String problem = sendProblem(network, destination, body);
+        if (problem == null) problem = queue(network, destination, body, System.currentTimeMillis());
+        return problem == null ? null : sessions.get(network).rejectSend(problem);
+    }
 
-        RadioProtocol.Destination current = null;
-        for (RadioProtocol.Destination available : session.destinations) {
-            if (available.equals(destination)) {
-                current = available;
-                break;
+    /**
+     * Sends one message on both networks, once each (0.3.0). Both are checked first, so a message
+     * one of them cannot take is sent on neither. Returns a problem, or null once both radios have it.
+     */
+    public String sendBoth(Map<Network, RadioProtocol.Destination> destinations, String body) {
+        for (Network network : Network.values()) {
+            String problem = sendProblem(network, destinations.get(network), body);
+            if (problem != null) return nothingSent(network, problem);
+        }
+        // The same time marks the two copies as one message in the feed.
+        long now = System.currentTimeMillis();
+        Network sent = null;
+        for (Network network : Network.values()) {
+            String problem = queue(network, destinations.get(network), body, now);
+            if (problem != null) {
+                if (sent == null) return nothingSent(network, problem);
+                sessions.get(network).rejectSend(problem);
+                return Text.t("text_both_partly", "Sent on %1$s only. %2$s: %3$s", sent.label(), network.label(), problem);
             }
+            sent = network;
         }
-        if (current == null) return session.rejectSend(Text.t("text_choose_current_destination_on", "Choose a current destination on %1$s.", network.label()));
-        if (moderation.blocksDestination(network, current)) {
-            return session.rejectSend(text(R.string.chat_blocked_destination));
-        }
+        return null;
+    }
 
+    private String nothingSent(Network network, String problem) {
+        sessions.get(network).rejectSend(problem);
+        return Text.t("text_both_none", "Nothing was sent. %1$s: %2$s", network.label(), problem);
+    }
+
+    /** Why this message cannot be sent now, or null. Sends nothing. */
+    private String sendProblem(Network network, RadioProtocol.Destination destination, String body) {
+        Session session = sessions.get(network);
+        if (!chatRulesAccepted()) return text(R.string.chat_rules_required_to_send);
+        if (!session.ready) return Text.t("text_connect_radio_first", "Connect the %1$s radio first.", network.label());
+        if (isBlank(body)) return Text.t("text_enter_message", "Enter a message.");
+        if (destination == null) return Text.t("text_choose_destination_on", "Choose a destination on %1$s.", network.label());
+        if (!session.destinations.contains(destination)) {
+            return Text.t("text_choose_current_destination_on", "Choose a current destination on %1$s.", network.label());
+        }
+        if (moderation.blocksDestination(network, destination)) return text(R.string.chat_blocked_destination);
+        try {
+            session.protocol.checkSend(destination, body);
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            return queueProblem(error);
+        }
+        return null;
+    }
+
+    private static String queueProblem(RuntimeException error) {
+        return error.getMessage() == null ? Text.t("text_could_not_queue", "The radio could not queue this message.") : error.getMessage();
+    }
+
+    /** Hands a checked message to the radio and adds it to the history. Returns a problem, or null. */
+    private String queue(Network network, RadioProtocol.Destination destination, String body, long now) {
+        Session session = sessions.get(network);
+        if (!session.ready) return Text.t("text_connect_radio_first", "Connect the %1$s radio first.", network.label());
         long generation = session.generation;
         String address = session.address;
         long sendId;
         try {
-            sendId = session.protocol.send(current, body);
+            sendId = session.protocol.send(destination, body);
         } catch (IllegalArgumentException | IllegalStateException error) {
-            return session.rejectSend(error.getMessage() == null ? Text.t("text_could_not_queue", "The radio could not queue this message.")
-                    : error.getMessage());
+            return queueProblem(error);
         }
-        if (generation != session.generation) return session.rejectSend(Text.t("text_disconnected_during_send", "The radio disconnected during send."));
+        if (generation != session.generation) return Text.t("text_disconnected_during_send", "The radio disconnected during send.");
         MeshDiagnostics.record(Event.SEND_QUEUED, session.radio);
-        Message sent = appendMessage(network, current, null, "You", body, System.currentTimeMillis(), true, address,
+        Message sent = appendMessage(network, destination, null, "You", body, now, true, address,
                 RadioProtocol.SENDING);
         if (sent != null) {
             long messageId = sent.id();

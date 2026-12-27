@@ -582,4 +582,9 @@
     <string name="text_route_unavailable">Tvoj radio ne može da proveri rutu do ovog čvora.</string>
     <string name="text_route_send_failed">Provera rute nije mogla da se pošalje radiju.</string>
     <string name="whats_new_0_2_10">• Provera rute: dodirni čvor na ekranu sa radijima ili izaberi Ruta do pošiljaoca u radnjama poruke. Meshtastic prikazuje svaki radio na putu tamo i nazad, a MeshCore broj repetitora.\n• Više mesta za poruke: filteri su u jednom redu, stanje radija u jednoj liniji, a filteri se skrivaju dok pišeš.\n• Dugmad i obaveštenja radija prate jezik koji izabereš.</string>
+    <string name="send_to_both">Pošalji na obe</string>
+    <string name="send_both_confirm">Poslati na obe mreže?</string>
+    <string name="text_both_none">Ništa nije poslato. %1$s: %2$s</string>
+    <string name="text_both_partly">Poslato samo preko mreže %1$s. %2$s: %3$s</string>
+    <string name="whats_new_0_3_0">• Pošalji na obe: izaberite odredište na Meshtastic-u i na MeshCore-u, i jednim dodirom šaljete poruku na obe mreže. Prikazuje se kao jedna poruka sa isporukom za svaku mrežu.\n• MeshParty čeka radio koji je isključen ili van dometa i ponovo se povezuje kad se vrati, i posle isključenog Bluetooth-a.</string>
 </resources>

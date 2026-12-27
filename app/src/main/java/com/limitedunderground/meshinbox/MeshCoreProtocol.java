@@ -256,7 +256,7 @@ public final class MeshCoreProtocol implements RadioProtocol {
     }
 
     @Override
-    public long send(Destination destination, String text) {
+    public void checkSend(Destination destination, String text) {
         if (!ready) throw new IllegalStateException(Text.t("text_mc_connecting", "The MeshCore radio is still connecting."));
         if (text == null || text.trim().isEmpty() || text.indexOf('\0') >= 0) {
             throw new IllegalArgumentException(Text.t("text_mc_no_null", "Enter a text message without null characters."));
@@ -272,8 +272,13 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 || (operation != null && operation != Operation.DRAIN && operation != Operation.BATTERY)) {
             throw new IllegalStateException(Text.t("text_mc_busy", "MeshCore is still processing a message. Try again shortly."));
         }
+    }
+
+    @Override
+    public long send(Destination destination, String text) {
+        checkSend(destination, text);
         long sendId = ++nextSendId;
-        queuedSend = new Outgoing(destination, bytes, sendId);
+        queuedSend = new Outgoing(destination, text.getBytes(StandardCharsets.UTF_8), sendId);
         runWork();
         return sendId;
     }

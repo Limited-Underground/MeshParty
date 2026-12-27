@@ -111,6 +111,22 @@ public class LanguageLayoutTest {
     }
 
     @Test
+    public void sendToBothFits() {
+        // 0.3.0: three buttons share the send row; the network names must stay on one line.
+        View root = activity.getWindow().getDecorView();
+        int before = heightOfSendRow(root);
+        activity.showSendBoth(true, true);
+        checkScreen(root, Set.of("Meshtastic", "MeshCore"), "send to both");
+        assertTrue(qualifier + ": the send row grew", heightOfSendRow(root) <= before);
+    }
+
+    private int heightOfSendRow(View root) {
+        checkScreen(root, Set.of(), "send row");
+        View both = org.robolectric.util.ReflectionHelpers.getField(activity, "sendBoth");
+        return ((View) both.getParent()).getHeight();
+    }
+
+    @Test
     public void setupFormsFit() {
         MeshtasticSetup.Current meshtastic = new MeshtasticSetup.Current(0, true, 0, "Meshtastic 1a2b", "1a2b",
                 true, Map.of());

@@ -15,6 +15,8 @@ public interface RadioProtocol {
     void onBytes(byte[] bytes);
     void onAvailable();
     void close();
+    /** Throws what send() would throw for this message now, and sends nothing (0.3.0). */
+    void checkSend(Destination destination, String text);
     /** Queues a text message and returns an ID that later delivery() events refer to. */
     long send(Destination destination, String text);
 
