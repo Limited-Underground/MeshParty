@@ -322,6 +322,10 @@
     <string name="text_setup_sent">Einstellungen gesendet. Das Funkgerät startet eventuell neu; MeshParty verbindet sich erneut und prüft sie.</string>
     <string name="text_connection_lost">Bluetooth-Verbindung verloren.</string>
     <string name="text_status_reconnect_in">Neuverbindung in %1$d s</string>
+    <string name="text_status_waiting_radio">Warten auf Funkgerät…</string>
+    <string name="text_status_bluetooth_off">Bluetooth ist aus</string>
+    <string name="text_notice_bluetooth_off">Bluetooth wurde auf diesem Telefon ausgeschaltet.</string>
+    <string name="text_notice_bluetooth_wait">MeshParty verbindet sich neu, sobald Bluetooth wieder an ist.</string>
     <string name="text_setup_not_kept">Das Funkgerät hat die neuen Einstellungen nicht behalten. Öffne „Funkgerät einrichten“, um sie zu prüfen.</string>
     <string name="text_setup_done_meshcore">Funkgerät eingerichtet: %1$s, Name %2$s.</string>
     <string name="text_setup_custom_settings">benutzerdefinierte Einstellungen</string>

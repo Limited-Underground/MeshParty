@@ -322,6 +322,10 @@
     <string name="text_setup_sent">Postavke su poslane. Radio se može ponovno pokrenuti; MeshParty se ponovno povezuje i provjerava ih.</string>
     <string name="text_connection_lost">Bluetooth veza je izgubljena.</string>
     <string name="text_status_reconnect_in">Ponovno povezivanje za %1$d s</string>
+    <string name="text_status_waiting_radio">Čekanje radija…</string>
+    <string name="text_status_bluetooth_off">Bluetooth je isključen</string>
+    <string name="text_notice_bluetooth_off">Bluetooth je isključen na ovom telefonu.</string>
+    <string name="text_notice_bluetooth_wait">MeshParty se ponovno povezuje kad se Bluetooth opet uključi.</string>
     <string name="text_setup_not_kept">Radio nije zadržao nove postavke. Otvorite Postavi radio da biste ih provjerili.</string>
     <string name="text_setup_done_meshcore">Radio je postavljen: %1$s, ime %2$s.</string>
     <string name="text_setup_custom_settings">prilagođene postavke</string>

@@ -139,6 +139,7 @@ public final class MainActivity extends Activity {
     private final ServiceConnection binding = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             service = ((MeshService.LocalBinder) binder).service();
+            service.screenAttached();
             service.addListener(onServiceChanged);
             refresh();
         }
@@ -366,6 +367,7 @@ public final class MainActivity extends Activity {
             radioPicker.close();
             radioPicker = null;
         }
+        if (service != null && isChangingConfigurations()) service.screenRebuilding();
         releaseService();
         if (bound) unbindService(binding);
         bound = false;

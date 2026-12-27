@@ -322,6 +322,10 @@
     <string name="text_setup_sent">Réglages envoyés. La radio peut redémarrer ; MeshParty se reconnecte et les vérifie.</string>
     <string name="text_connection_lost">Connexion Bluetooth perdue.</string>
     <string name="text_status_reconnect_in">Reconnexion dans %1$d s</string>
+    <string name="text_status_waiting_radio">En attente de la radio…</string>
+    <string name="text_status_bluetooth_off">Bluetooth désactivé</string>
+    <string name="text_notice_bluetooth_off">Le Bluetooth de ce téléphone a été désactivé.</string>
+    <string name="text_notice_bluetooth_wait">MeshParty se reconnecte dès que le Bluetooth est réactivé.</string>
     <string name="text_setup_not_kept">La radio n\'a pas conservé les nouveaux réglages. Ouvrez Configurer la radio pour les vérifier.</string>
     <string name="text_setup_done_meshcore">Radio configurée : %1$s, nom %2$s.</string>
     <string name="text_setup_custom_settings">réglages personnalisés</string>
