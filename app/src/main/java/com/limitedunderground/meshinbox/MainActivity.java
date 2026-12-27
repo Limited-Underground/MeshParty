@@ -188,12 +188,16 @@ public final class MainActivity extends Activity {
     private Button messagesTab;
     private LinearLayout threadHeader;
     private String draft = "";
+    // A draft that Send to both got out on one network only: not offered for both again until it changes.
+    private String sentOnOne;
     private LinearLayout root;
     private LinearLayout content;
     private LinearLayout messages;
     private ScrollView feed;
     private LinearLayout radioCards;
     private EditText composer;
+    // Between the two send buttons, only while both networks have a destination (0.3.0). Not a row of its own (D-365).
+    private Button sendBoth;
     private int canvas;
     private int surface;
     private int ink;
@@ -223,6 +227,7 @@ public final class MainActivity extends Activity {
             browsing = state.getBoolean("browsing");
             threadKey = state.getString("thread");
             draft = state.getString("draft", "");
+            sentOnOne = state.getString("sent_on_one");
             pendingLink = state.getString("pendingLink");
             String choosing = state.getString("pendingPicker");
             if (choosing != null) pendingPicker = Network.valueOf(choosing);
@@ -400,6 +405,7 @@ public final class MainActivity extends Activity {
         state.putBoolean("browsing", browsing);
         state.putString("thread", threadKey);
         state.putString("draft", draft);
+        state.putString("sent_on_one", sentOnOne);
         if (pendingPicker != null) state.putString("pendingPicker", pendingPicker.name());
         if (pendingLink != null) state.putString("pendingLink", pendingLink);
         for (Network network : targets.keySet()) {
@@ -423,6 +429,7 @@ public final class MainActivity extends Activity {
         statuses.clear();
         routes.clear();
         composer = null;
+        sendBoth = null;
         filterBar = null;
         LinearLayout header = vertical();
         padding(header, 16, 10, 16, 0);
@@ -578,6 +585,7 @@ public final class MainActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
                 draft = text.toString();
+                if (!draft.equals(sentOnOne)) sentOnOne = null;
                 refreshRoutes();
             }
             @Override public void afterTextChanged(Editable text) {}
@@ -599,19 +607,28 @@ public final class MainActivity extends Activity {
         entry.addView(quick, beside);
         compose.addView(entry, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout columns = horizontal();
+        LinearLayout picks = horizontal();
+        LinearLayout sends = horizontal();
+        // Not by text baseline: a long destination name on two lines would push its button down.
+        picks.setBaselineAligned(false);
+        sends.setBaselineAligned(false);
         for (Network network : Network.values()) {
-            LinearLayout column = vertical();
+            if (network == Network.MESHCORE) {
+                sendBoth = button(getString(R.string.send_to_both), tint, ink);
+                sendBoth.setOnClickListener(view -> requestSendBoth());
+                sendBoth.setVisibility(View.GONE);
+                addEqual(sends, sendBoth, 8);
+            }
             Button pick = button(getString(R.string.choose_destination), canvas, muted);
             pick.setOnClickListener(view -> pickDestination(network));
-            column.addView(pick, new LinearLayout.LayoutParams(-1, -2));
+            addEqual(picks, pick, network == Network.MESHCORE ? 8 : 0);
             Button send = button(getString(R.string.send_via, network.label()), networkFill(network), networkInk(network));
             send.setOnClickListener(view -> requestSend(network));
-            column.addView(send, withTop(4));
+            addEqual(sends, send, network == Network.MESHCORE ? 8 : 0);
             routes.put(network, new Route(pick, send));
-            addEqual(columns, column, network == Network.MESHCORE ? 8 : 0);
         }
-        compose.addView(columns, withTop(6));
+        compose.addView(picks, withTop(6));
+        compose.addView(sends, withTop(4));
         content.addView(compose);
     }
 
@@ -697,6 +714,8 @@ public final class MainActivity extends Activity {
         }
         Conversation current = null;
         int visible = 0;
+        Message previous = null;
+        LinearLayout previousCard = null;
         for (Message message : history) {
             Conversation thread = Conversation.of(message);
             if (threadKey != null) {
@@ -704,6 +723,12 @@ public final class MainActivity extends Activity {
                 current = thread;
             } else if (!matchesFilter(thread, favourites)) continue;
             visible++;
+            if (previous != null && message.sentTogetherWith(previous)) {
+                // Sent to both networks at once: one card, with a line for each network.
+                addDetails(previousCard, message);
+                previous = null;
+                continue;
+            }
             LinearLayout card = vertical();
             padding(card, 10, 8, 10, 6);
             card.setBackground(box(surface, border, 11));
@@ -717,44 +742,10 @@ public final class MainActivity extends Activity {
             TextView body = label(message.body(), 15, ink, false);
             body.setTextIsSelectable(true);
             card.addView(body, withTop(3));
-            Destination target = message.replyTo();
-            String context = message.network().label();
-            if (target != null) context += " · " + destinationLabel(target);
-            if (message.outgoing()) context += " · " + deliveryLabel(message);
-            LinearLayout details = horizontal();
-            details.setGravity(Gravity.CENTER_VERTICAL);
-            details.addView(label(context, 12, networkInk(message.network()), true),
-                    new LinearLayout.LayoutParams(0, -2, 1));
-            RadioState state = radioState(message.network());
-            if (!message.outgoing() && target != null && state.ready()
-                    && message.radioAddress() != null && Objects.equals(state.address(), message.radioAddress())
-                    && state.destinations().contains(target)) {
-                Button reply = button(getString(R.string.reply), networkFill(message.network()), networkInk(message.network()));
-                reply.setContentDescription(getString(R.string.reply_description, message.network().label(), destinationLabel(target)));
-                reply.setOnClickListener(view -> chooseTarget(message.network(), state.address(), target));
-                details.addView(reply);
-            }
-            if (message.canResend() && state.ready() && Objects.equals(state.address(), message.radioAddress())
-                    && state.destinations().contains(target)) {
-                Button resend = button(getString(R.string.resend), networkFill(message.network()), networkInk(message.network()));
-                resend.setContentDescription(getString(R.string.resend_description, destinationLabel(target)));
-                resend.setOnClickListener(view -> {
-                    if (service == null) return;
-                    String error = service.resend(message.id());
-                    if (error != null) notifyUser(error);
-                });
-                details.addView(resend);
-            }
-            if (!message.outgoing()) {
-                Button more = button(getString(R.string.message_options), canvas, ink);
-                more.setContentDescription(getString(R.string.message_options_a11y, message.author()));
-                more.setOnClickListener(view -> showMessageActions(message));
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-                params.setMarginStart(dp(4));
-                details.addView(more, params);
-            }
-            card.addView(details, withTop(4));
+            addDetails(card, message);
             messages.addView(card, withTop(6));
+            previous = message;
+            previousCard = card;
         }
         if (threadKey != null) renderThreadHeader(current, favourites);
         if (visible == 0) {
@@ -765,6 +756,48 @@ public final class MainActivity extends Activity {
         }
         ScrollView scroller = feed;
         if (follow) scroller.post(() -> scroller.scrollTo(0, messages.getHeight()));
+    }
+
+    /** Where a message came from or went, its delivery, and its buttons. */
+    private void addDetails(LinearLayout card, Message message) {
+        Destination target = message.replyTo();
+        String context = message.network().label();
+        if (target != null) context += " · " + destinationLabel(target);
+        if (message.outgoing()) context += " · " + deliveryLabel(message);
+        LinearLayout details = horizontal();
+        details.setGravity(Gravity.CENTER_VERTICAL);
+        details.addView(label(context, 12, networkInk(message.network()), true),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        RadioState state = radioState(message.network());
+        if (!message.outgoing() && target != null && state.ready()
+                && message.radioAddress() != null && Objects.equals(state.address(), message.radioAddress())
+                && state.destinations().contains(target)) {
+            Button reply = button(getString(R.string.reply), networkFill(message.network()), networkInk(message.network()));
+            reply.setContentDescription(getString(R.string.reply_description, message.network().label(), destinationLabel(target)));
+            reply.setOnClickListener(view -> chooseTarget(message.network(), state.address(), target));
+            details.addView(reply);
+        }
+        if (message.canResend() && state.ready() && Objects.equals(state.address(), message.radioAddress())
+                && state.destinations().contains(target)) {
+            Button resend = button(getString(R.string.resend), networkFill(message.network()), networkInk(message.network()));
+            resend.setContentDescription(getString(R.string.resend_description,
+                    message.network().label() + " · " + destinationLabel(target)));
+            resend.setOnClickListener(view -> {
+                if (service == null) return;
+                String error = service.resend(message.id());
+                if (error != null) notifyUser(error);
+            });
+            details.addView(resend);
+        }
+        if (!message.outgoing()) {
+            Button more = button(getString(R.string.message_options), canvas, ink);
+            more.setContentDescription(getString(R.string.message_options_a11y, message.author()));
+            more.setOnClickListener(view -> showMessageActions(message));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.setMarginStart(dp(4));
+            details.addView(more, params);
+        }
+        card.addView(details, withTop(4));
     }
 
     /** Sending…, Sent, Delivered ✓ or Not delivered for a sent message (0.2.3). */
@@ -780,6 +813,9 @@ public final class MainActivity extends Activity {
 
     private void refreshRoutes() {
         boolean canWrite = service != null && service.chatRulesAccepted();
+        boolean both = true;
+        for (Network network : routes.keySet()) both &= currentTarget(network, radioState(network)) != null;
+        showSendBoth(both, canWrite && !draft.trim().isEmpty() && sentOnOne == null);
         for (Network network : routes.keySet()) {
             Route controls = routes.get(network);
             RadioState state = radioState(network);
@@ -788,9 +824,19 @@ public final class MainActivity extends Activity {
             controls.pick().setText(heading);
             controls.pick().setContentDescription(getString(R.string.destination_description, network.label(), heading));
             controls.pick().setEnabled(state.ready() && !state.destinations().isEmpty());
-            controls.send().setText(state.ready() ? getString(R.string.send_via, network.label()) : getString(R.string.network_unavailable, network.label()));
+            String action = getString(state.ready() ? R.string.send_via : R.string.network_unavailable, network.label());
+            controls.send().setText(both ? network.label() : action);
+            controls.send().setContentDescription(action);
             controls.send().setEnabled(canWrite && target != null && !draft.trim().isEmpty());
         }
+    }
+
+    /** Three buttons share the send row, so the outer two then show just the network's name. */
+    void showSendBoth(boolean shown, boolean enabled) {
+        if (sendBoth == null) return;
+        sendBoth.setVisibility(shown ? View.VISIBLE : View.GONE);
+        sendBoth.setEnabled(enabled);
+        if (shown) for (Network network : routes.keySet()) routes.get(network).send().setText(network.label());
     }
 
     /** The saved quick replies, or the starter ones in the app's language until the user changes the list (0.2.8). */
@@ -993,6 +1039,62 @@ public final class MainActivity extends Activity {
                     .setPositiveButton(R.string.send, (dialog, which) -> send(network, target, text)).show();
         } else {
             send(network, target, text);
+        }
+    }
+
+    /** One message to the chosen destination on each network (0.3.0). */
+    private void requestSendBoth() {
+        EnumMap<Network, Target> chosen = new EnumMap<>(Network.class);
+        boolean channel = false;
+        StringBuilder where = new StringBuilder();
+        for (Network network : Network.values()) {
+            Target target = currentTarget(network, radioState(network));
+            if (target == null) return;
+            chosen.put(network, target);
+            channel |= target.destination().channel();
+            if (where.length() > 0) where.append('\n');
+            where.append(network.label()).append(" · ").append(destinationLabel(target.destination()));
+        }
+        String text = draft;
+        if (service == null || text.trim().isEmpty() || sentOnOne != null) return;
+        if (!service.chatRulesAccepted()) {
+            showStartupWindows();
+            return;
+        }
+        if (channel && preferences.getBoolean("confirm_channel", false)) {
+            new AlertDialog.Builder(this).setTitle(R.string.send_both_confirm)
+                    .setMessage(where).setNegativeButton(R.string.dialog_cancel, null)
+                    .setPositiveButton(R.string.send, (dialog, which) -> sendBoth(chosen, text)).show();
+        } else {
+            sendBoth(chosen, text);
+        }
+    }
+
+    private void sendBoth(EnumMap<Network, Target> chosen, String text) {
+        EnumMap<Network, Destination> destinations = new EnumMap<>(Network.class);
+        for (Network network : chosen.keySet()) {
+            if (service == null || !chosen.get(network).equals(currentTarget(network, radioState(network)))) {
+                notifyUser(getString(R.string.destination_gone_draft));
+                return;
+            }
+            destinations.put(network, chosen.get(network).destination());
+        }
+        MeshService.BothResult result = service.sendBoth(destinations, text);
+        if (result.problem() != null) {
+            // The text stays in the box, also when one network took it: the other can be tried alone.
+            if (result.onlyOn() != null && draft.equals(text)) sentOnOne = text;
+            refreshRoutes();
+            notifyUser(result.problem());
+            return;
+        }
+        if (draft.equals(text) && composer != null) composer.setText("");
+        Set<String> favourites = Conversation.favourites(preferences);
+        for (Network network : chosen.keySet()) {
+            Target target = chosen.get(network);
+            if (matchesFilter(Conversation.of(network, target.address(), target.destination()), favourites)) continue;
+            filter = "All";
+            render();
+            return;
         }
     }
 

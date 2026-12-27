@@ -2,8 +2,9 @@
 
 Changes to the MeshParty Android app, newest first. Each version that reaches Google Play also gets a [GitHub release](https://github.com/Limited-Underground/MeshParty/releases) tagged on the commit it was built from.
 
-## Unreleased
+## 0.3.0 (version code 22), in progress
 
+- Send to both networks at once: with a destination chosen on Meshtastic and on MeshCore, **Send to both** appears between the two send buttons and sends the message once on each. Both networks are checked first, so a message that is too long for one of them is sent on neither. If one radio still fails, MeshParty says which network took the message and keeps the text. A message sent to both shows as one card, with a delivery line and its own **Resend** for each network.
 - Reconnecting: after five quick tries MeshParty now waits for the radio, for as long as it takes, and connects again when it is back in reach. Before, it gave up after about half a minute (I-450). The Radios screen shows "Waiting for radio…"; **Disconnect** or the "Reconnect after a connection drops" setting ends the waiting. With the screen off it waits this way from the start, because quick tries do not run while the phone sleeps. If the radio answers but its session cannot start, or its pairing was removed, MeshParty stops after five tries.
 - Switching the phone's Bluetooth off shows on the radio card at once, instead of a connection that is no longer there, and MeshParty reconnects when Bluetooth is on again (I-560).
 - Changing the app language or appearance with no radio connected keeps the radio's name and last notice on the Radios screen (I-561).

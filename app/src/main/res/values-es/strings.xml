@@ -582,4 +582,9 @@
     <string name="text_route_unavailable">Tu radio no puede comprobar la ruta a este nodo.</string>
     <string name="text_route_send_failed">No se pudo enviar la comprobación de ruta a la radio.</string>
     <string name="whats_new_0_2_10">• Comprobar ruta: toca un nodo en la pantalla Radios o elige Ruta al remitente en las acciones de un mensaje. Meshtastic muestra cada radio en el camino de ida y de vuelta; MeshCore, el número de repetidores.\n• Más espacio para los mensajes: los filtros ocupan una fila, el estado de las radios una línea, y los filtros se ocultan mientras escribes.\n• Los botones y avisos de la radio siguen el idioma que elijas.</string>
+    <string name="send_to_both">Enviar a ambas</string>
+    <string name="send_both_confirm">¿Enviar a ambas redes?</string>
+    <string name="text_both_none">No se envió nada. %1$s: %2$s</string>
+    <string name="text_both_partly">Enviado solo por %1$s. %2$s: %3$s</string>
+    <string name="whats_new_0_3_0">• Enviar a ambas: elige un destino en Meshtastic y otro en MeshCore, y un toque envía tu mensaje por las dos redes. Se muestra como un solo mensaje con la entrega de cada red.\n• MeshParty espera a una radio apagada o fuera de alcance y se reconecta cuando vuelve, también después de desactivar el Bluetooth.</string>
 </resources>

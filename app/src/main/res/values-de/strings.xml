@@ -581,4 +581,9 @@
     <string name="text_route_unavailable">Dein Funkgerät kann die Route zu diesem Knoten nicht prüfen.</string>
     <string name="text_route_send_failed">Die Routenprüfung konnte nicht an das Funkgerät gesendet werden.</string>
     <string name="whats_new_0_2_10">• Routenprüfung: Tippe unter Funkgeräte auf einen Knoten oder wähle in den Aktionen einer Nachricht „Route zum Absender“. Meshtastic zeigt jedes Funkgerät auf dem Hin- und Rückweg, MeshCore die Anzahl der Repeater.\n• Mehr Platz für Nachrichten: Die Filter stehen in einer Reihe, der Funkstatus in einer Zeile, und beim Tippen verschwinden die Filter.\n• Schaltflächen und Funkmeldungen folgen der gewählten Sprache.</string>
+    <string name="send_to_both">An beide senden</string>
+    <string name="send_both_confirm">An beide Netze senden?</string>
+    <string name="text_both_none">Nichts gesendet. %1$s: %2$s</string>
+    <string name="text_both_partly">Nur über %1$s gesendet. %2$s: %3$s</string>
+    <string name="whats_new_0_3_0">• An beide senden: Wähle ein Ziel in Meshtastic und eines in MeshCore, und ein Tippen sendet deine Nachricht über beide. Sie erscheint als eine Nachricht mit der Zustellung jedes Netzes.\n• MeshParty wartet auf ein Funkgerät, das aus oder außer Reichweite ist, und verbindet sich neu, sobald es zurück ist, auch nachdem Bluetooth aus war.</string>
 </resources>

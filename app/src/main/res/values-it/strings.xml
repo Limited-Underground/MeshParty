@@ -582,4 +582,9 @@
     <string name="text_route_unavailable">La radio non può controllare il percorso verso questo nodo.</string>
     <string name="text_route_send_failed">Impossibile inviare il controllo del percorso alla radio.</string>
     <string name="whats_new_0_2_10">• Controllo del percorso: tocca un nodo nella schermata Radio o scegli Percorso verso il mittente nelle azioni di un messaggio. Meshtastic elenca ogni radio all’andata e al ritorno; MeshCore mostra il numero di ripetitori.\n• Più spazio per i messaggi: i filtri stanno su una riga, lo stato delle radio su una linea e i filtri si nascondono mentre scrivi.\n• Pulsanti e avvisi della radio seguono la lingua scelta.</string>
+    <string name="send_to_both">Invia a entrambe</string>
+    <string name="send_both_confirm">Inviare a entrambe le reti?</string>
+    <string name="text_both_none">Non è stato inviato nulla. %1$s: %2$s</string>
+    <string name="text_both_partly">Inviato solo su %1$s. %2$s: %3$s</string>
+    <string name="whats_new_0_3_0">• Invia a entrambe: scegli una destinazione su Meshtastic e una su MeshCore, e un tocco invia il messaggio su tutte e due. Appare come un solo messaggio con la consegna di ogni rete.\n• MeshParty aspetta una radio spenta o fuori portata e si riconnette quando torna, anche dopo aver disattivato il Bluetooth.</string>
 </resources>

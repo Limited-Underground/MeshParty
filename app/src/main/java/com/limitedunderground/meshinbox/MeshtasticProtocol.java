@@ -1087,7 +1087,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
     @Override
-    public long send(Destination destination, String text) {
+    public void checkSend(Destination destination, String text) {
         if (!ready || link == null) throw new IllegalStateException(Text.t("text_mt_not_connected", "Meshtastic is not connected."));
         Route route = destination == null ? null : routes.get(destination.id());
         if (route == null || !route.destination().equals(destination)) {
@@ -1097,7 +1097,13 @@ final class MeshtasticProtocol implements RadioProtocol {
         if (text.trim().isEmpty() || content.length > TEXT_LIMIT) {
             throw new IllegalArgumentException(Text.t("text_message_limit", "Enter a message of up to %1$d UTF-8 bytes.", TEXT_LIMIT));
         }
+    }
 
+    @Override
+    public long send(Destination destination, String text) {
+        checkSend(destination, text);
+        Route route = routes.get(destination.id());
+        byte[] content = text.getBytes(StandardCharsets.UTF_8);
         long id;
         do {
             id = Integer.toUnsignedLong(random.nextInt());

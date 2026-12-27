@@ -589,4 +589,9 @@
     <string name="text_route_unavailable">Your radio cannot check the route to this node.</string>
     <string name="text_route_send_failed">The route check could not be sent to the radio.</string>
     <string name="whats_new_0_2_10">• Route check: tap a node on the Radios screen, or choose Route to sender in a message’s actions. Meshtastic lists each radio on the way there and back; MeshCore shows the number of repeaters.\n• More room for messages: the filters are one row, the radio status is one line, and the filters hide while you type.\n• Buttons and radio notices follow the language you choose.</string>
+    <string name="send_to_both">Send to both</string>
+    <string name="send_both_confirm">Send to both networks?</string>
+    <string name="text_both_none">Nothing was sent. %1$s: %2$s</string>
+    <string name="text_both_partly">Sent on %1$s only. %2$s: %3$s</string>
+    <string name="whats_new_0_3_0">• Send to both: choose a destination on Meshtastic and on MeshCore, and one tap sends your message on both. It shows as one message with the delivery of each network.\n• MeshParty waits for a radio that is off or out of reach and reconnects when it is back, also after Bluetooth was off.</string>
 </resources>

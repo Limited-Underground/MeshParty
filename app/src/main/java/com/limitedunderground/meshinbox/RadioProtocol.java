@@ -15,6 +15,8 @@ public interface RadioProtocol {
     void onBytes(byte[] bytes);
     void onAvailable();
     void close();
+    /** Throws when this message cannot go to the radio now, also when it does not fit the link. Sends nothing (0.3.0). */
+    void checkSend(Destination destination, String text);
     /** Queues a text message and returns an ID that later delivery() events refer to. */
     long send(Destination destination, String text);
 
@@ -65,6 +67,8 @@ public interface RadioProtocol {
 
     interface Link {
         void write(byte[] frame);
+        /** Throws when a frame of this size cannot be written now. */
+        default void checkWrite(int bytes) {}
         void read();
     }
 

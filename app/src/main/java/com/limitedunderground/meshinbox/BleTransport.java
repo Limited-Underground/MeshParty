@@ -148,12 +148,17 @@ public final class BleTransport implements RadioProtocol.Link {
     }
 
     @Override
-    public void write(byte[] frame) {
+    public void checkWrite(int bytes) {
         requireQueueSpace();
         int maxFrame = Math.min(MAX_CHARACTERISTIC_VALUE, attMtu - ATT_HEADER_SIZE);
-        if (frame.length == 0 || frame.length > maxFrame) {
+        if (bytes == 0 || bytes > maxFrame) {
             throw new IllegalArgumentException(Text.t("text_ble_frame_limit", "This Bluetooth connection supports frames up to %1$d bytes. Shorten the message or reconnect the radio.", maxFrame));
         }
+    }
+
+    @Override
+    public void write(byte[] frame) {
+        checkWrite(frame.length);
         pending.addLast(new Operation(frame.clone()));
         main.post(this::pump);
     }
