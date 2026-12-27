@@ -8,7 +8,7 @@ Changes to the MeshParty Android app, newest first. Each version that reaches Go
 - Switching the phone's Bluetooth off shows on the radio card at once, instead of a connection that is no longer there, and MeshParty reconnects when Bluetooth is on again (I-560).
 - Changing the app language or appearance with no radio connected keeps the radio's name and last notice on the Radios screen (I-561).
 
-## 0.2.10 (version code 21), in progress
+## 0.2.10 (version code 21), 2026-12-27
 
 - Route check: tap a node on the Radios screen, or choose **Route to sender** in a message's actions, to see the way to it. On Meshtastic, **Check route** asks the mesh (a traceroute) and lists each radio on the way there and back with its signal. MeshParty sends this one small request only when you tap the button, with at least 30 seconds between requests and your radio's own hop limit. On MeshCore the window shows how many repeaters are on the route your radio keeps, and nothing is sent.
 - MeshCore: contacts whose route uses longer path entries (newer firmware) show their hop count too, instead of none.
