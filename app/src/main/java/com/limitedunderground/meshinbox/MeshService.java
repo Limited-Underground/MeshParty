@@ -22,6 +22,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 import com.limitedunderground.meshinbox.MeshDiagnostics.Event;
@@ -126,8 +127,9 @@ public final class MeshService extends Service {
     // After the quick tries Android waits for the radio itself (I-450). This is only the pause before
     // waiting again when that ends with an error.
     private static final int WAIT_AGAIN_SECONDS = 60;
-    // A radio that answers but cannot start a session (for example, its pairing was removed) is given
-    // up after this many tries, so Android does not ask to pair again and again.
+    // A radio that answers but cannot start a session, or whose pairing was removed, is given up after
+    // this many tries, so Android does not ask to pair again and again. A lost link does not count:
+    // at the edge of its range a radio may drop out many times.
     private static final int SESSION_FAILURE_LIMIT = 5;
     private static final long SETUP_CONFIRM_TIMEOUT_MS = 120_000;
     private static final long SETUP_READBACK_DELAY_MS = 4_000;
@@ -212,7 +214,6 @@ public final class MeshService extends Service {
             }
             sessions.put(network, session);
         }
-        keptCards = Map.of();
         loadHistory();
         // An upgrade has no saved counts. Existing history starts read.
         unread = UnreadCounts.read(storage.getString("unread", "[]"));
@@ -232,6 +233,7 @@ public final class MeshService extends Service {
     /** A screen is attached: from here on, closing the app clears the cards again. */
     void screenAttached() {
         keepCards = false;
+        keptCards = Map.of();
     }
 
     /**
@@ -892,7 +894,12 @@ public final class MeshService extends Service {
         for (Session session : sessions.values()) {
             if (session.ready) connected.add(session.network.label());
         }
-        String text = connected.isEmpty() ? Text.t("text_notification_active", "Bluetooth radio connections active")
+        List<String> waiting = new ArrayList<>();
+        for (Session session : sessions.values()) {
+            if (session.waitsToReconnect()) waiting.add(session.network.label() + " · " + session.status.get());
+        }
+        String text = connected.isEmpty() && !waiting.isEmpty() ? String.join(", ", waiting)
+                : connected.isEmpty() ? Text.t("text_notification_active", "Bluetooth radio connections active")
                 : connected.size() == 1 ? Text.t("text_notification_connected_one", "Connected to %1$s", connected.get(0))
                 : Text.t("text_notification_connected_two", "Connected to %1$s and %2$s", connected.get(0), connected.get(1));
         return new Notification.Builder(this, CONNECTION_CHANNEL)
@@ -1029,6 +1036,7 @@ public final class MeshService extends Service {
         private boolean active;
         private boolean ready;
         private boolean previouslyReady;
+        private boolean paired;
         private int retryAttempt;
         private int sessionFailures;
         private boolean waitingForBluetooth;
@@ -1120,6 +1128,7 @@ public final class MeshService extends Service {
                     MeshDiagnostics.record(Event.PROTOCOL_READY, radio);
                     ready = true;
                     previouslyReady = true;
+                    paired = isPaired();
                     retryAttempt = 0;
                     sessionFailures = 0;
                     status = () -> Text.t("text_status_connected", "Connected");
@@ -1251,7 +1260,8 @@ public final class MeshService extends Service {
                 String text = reason.get();
                 return isBlank(text) ? Text.t("text_connection_lost", "Bluetooth connection lost.") : text;
             };
-            if (waitsForRadio() && transport != null && transport.linked()) sessionFailures++;
+            boolean linkLost = transport != null && transport.lost();
+            if (previouslyReady && !ready && (!linkLost || (paired && !isPaired()))) sessionFailures++;
             closeLink();
             if (mayReconnect() && sessionFailures < SESSION_FAILURE_LIMIT) {
                 scheduleRetry();
@@ -1266,6 +1276,14 @@ public final class MeshService extends Service {
             return previouslyReady && settings.getBoolean("reconnect", true) && hasConnectPermission();
         }
 
+        private boolean isPaired() {
+            try {
+                return device != null && device.getBondState() == BluetoothDevice.BOND_BONDED;
+            } catch (SecurityException error) {
+                return false;
+            }
+        }
+
         /** The quick tries are used up: the next connection waits until the radio is in reach. */
         private boolean waitsForRadio() {
             return retryAttempt > RECONNECT_SECONDS.length;
@@ -1273,10 +1291,18 @@ public final class MeshService extends Service {
 
         /** Not connected, and nothing under way except waiting for a retry, the radio or Bluetooth. */
         private boolean waitsToReconnect() {
-            return active && !ready && (pendingRetry != null || waitingForBluetooth || waitsForRadio());
+            return active && !ready && (pendingRetry != null || waitingForBluetooth
+                    || (waitsForRadio() && transport != null && !transport.linked()));
         }
 
         private void scheduleRetry() {
+            if (!waitsForRadio() && !getSystemService(PowerManager.class).isInteractive()) {
+                // The phone may sleep before a quick try's timer runs. Android's own waiting works
+                // while it sleeps, so start that straight away.
+                retryAttempt = RECONNECT_SECONDS.length + 1;
+                beginConnection();
+                return;
+            }
             int delaySeconds;
             if (retryAttempt < RECONNECT_SECONDS.length) delaySeconds = RECONNECT_SECONDS[retryAttempt];
             else delaySeconds = waitsForRadio() ? WAIT_AGAIN_SECONDS : 1;

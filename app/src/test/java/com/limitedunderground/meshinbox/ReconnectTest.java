@@ -15,6 +15,7 @@ import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Looper;
+import android.os.PowerManager;
 
 import com.limitedunderground.meshinbox.MeshService.Network;
 
@@ -31,6 +32,7 @@ import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowBluetoothDevice;
+import org.robolectric.shadows.ShadowBluetoothGatt;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.time.Duration;
@@ -40,7 +42,7 @@ import java.util.Map;
 
 /** Lost links: long dropouts (I-450), the phone's Bluetooth switch (I-560) and rebuilt screens (I-561). */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 35, shadows = ReconnectTest.Device.class)
+@Config(sdk = 35, shadows = {ReconnectTest.Device.class, ReconnectTest.Gatt.class})
 public class ReconnectTest {
     private record Attempt(boolean whenAvailable, BluetoothGattCallback callback, BluetoothGatt gatt) {}
 
@@ -54,6 +56,15 @@ public class ReconnectTest {
             BluetoothGatt gatt = Shadow.newInstanceOf(BluetoothGatt.class);
             ATTEMPTS.add(new Attempt(autoConnect, callback, gatt));
             return gatt;
+        }
+    }
+
+    /** A link that comes up and then stays silent. */
+    @Implements(BluetoothGatt.class)
+    public static class Gatt extends ShadowBluetoothGatt {
+        @Implementation
+        protected boolean requestMtu(int mtu) {
+            return true;
         }
     }
 
@@ -102,18 +113,58 @@ public class ReconnectTest {
         assertTrue(last().whenAvailable());
     }
 
+    @Test public void aLinkLostAtTheEdgeOfItsRangeNeverGivesUp() {
+        useUpQuickTries();
+        for (int i = 0; i < 20; i++) {
+            answer();
+            drop();
+            assertTrue(service.state(Network.MESHTASTIC).active());
+            pass(60);
+        }
+        assertEquals("Waiting for radio…", status());
+    }
+
     @Test public void givesUpOnARadioThatAnswersButCannotStartASession() {
         useUpQuickTries();
         for (int i = 0; i < 5; i++) {
             assertTrue(service.state(Network.MESHTASTIC).active());
-            Attempt attempt = last();
-            attempt.callback().onConnectionStateChange(attempt.gatt(), BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED);
-            idle();
-            drop();
+            answer();
+            // The radio stays silent, so the first step times out.
+            pass(12);
             pass(60);
         }
         assertFalse(service.state(Network.MESHTASTIC).active());
         assertEquals("Offline", status());
+        int attempts = ATTEMPTS.size();
+        pass(3600);
+        assertEquals(attempts, ATTEMPTS.size());
+    }
+
+    @Test public void givesUpWhenThePairingWasRemoved() {
+        session("paired", true); // the simulated radio is not paired any more
+        for (int i = 0; i < 5; i++) {
+            assertTrue(service.state(Network.MESHTASTIC).active());
+            drop();
+            pass(16);
+        }
+        assertFalse(service.state(Network.MESHTASTIC).active());
+        assertEquals(5, ATTEMPTS.size());
+    }
+
+    @Test public void waitsStraightAwayWhenTheScreenIsOff() {
+        shadowOf(app.getSystemService(PowerManager.class)).setIsInteractive(false);
+        drop();
+        assertEquals(2, ATTEMPTS.size());
+        assertTrue(last().whenAvailable());
+        assertEquals("Waiting for radio…", status());
+    }
+
+    @Test public void theSettingDoesNotCutAConnectionThatIsComingUp() {
+        useUpQuickTries();
+        answer();
+        app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("reconnect", false).commit();
+        idle();
+        assertTrue(service.state(Network.MESHTASTIC).active());
     }
 
     @Test public void turningReconnectOffEndsTheWaiting() {
@@ -122,11 +173,15 @@ public class ReconnectTest {
         idle();
         assertFalse(service.state(Network.MESHTASTIC).active());
         assertEquals("Offline", status());
+        assertClosed(last());
+        pass(3600);
+        assertEquals(7, ATTEMPTS.size());
     }
 
     @Test public void disconnectEndsTheWaiting() {
         useUpQuickTries();
         service.disconnect(Network.MESHTASTIC);
+        assertClosed(last());
         pass(3600);
         assertEquals(7, ATTEMPTS.size());
         assertEquals("Offline", status());
@@ -136,6 +191,7 @@ public class ReconnectTest {
         session("ready", true);
         bluetooth(BluetoothAdapter.STATE_TURNING_OFF);
         assertFalse(service.isConnected(Network.MESHTASTIC));
+        assertClosed(last());
         assertEquals("Bluetooth is off", status());
         assertEquals("MeshParty reconnects when Bluetooth is on again.", service.notice(Network.MESHTASTIC));
         bluetooth(BluetoothAdapter.STATE_OFF);
@@ -190,6 +246,8 @@ public class ReconnectTest {
         service.screenRebuilding();
         controller.destroy();
 
+        // A second rebuild before the screen reached the service must not lose the card either.
+        Robolectric.buildService(MeshService.class).create().destroy();
         ServiceController<MeshService> next = Robolectric.buildService(MeshService.class).create();
         assertEquals(name, next.get().state(Network.MESHTASTIC).name());
         assertEquals("Offline", next.get().state(Network.MESHTASTIC).status());
@@ -209,6 +267,16 @@ public class ReconnectTest {
             pass(seconds);
             if (!last().whenAvailable()) drop();
         }
+    }
+
+    private void answer() {
+        Attempt attempt = last();
+        attempt.callback().onConnectionStateChange(attempt.gatt(), BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED);
+        idle();
+    }
+
+    private static void assertClosed(Attempt attempt) {
+        assertTrue(shadowOf(attempt.gatt()).isClosed());
     }
 
     private void drop() {

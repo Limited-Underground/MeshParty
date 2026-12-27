@@ -325,7 +325,7 @@
     <string name="text_status_waiting_radio">Esperando la radio…</string>
     <string name="text_status_bluetooth_off">Bluetooth desactivado</string>
     <string name="text_notice_bluetooth_off">Se desactivó el Bluetooth de este teléfono.</string>
-    <string name="text_notice_bluetooth_wait">MeshParty se reconecta cuando vuelvas a activar el Bluetooth.</string>
+    <string name="text_notice_bluetooth_wait">MeshParty se reconectará cuando vuelvas a activar el Bluetooth.</string>
     <string name="text_setup_not_kept">La radio no conservó los nuevos ajustes. Abre Configurar radio para comprobarlos.</string>
     <string name="text_setup_done_meshcore">Radio configurada: %1$s, nombre %2$s.</string>
     <string name="text_setup_custom_settings">ajustes personalizados</string>

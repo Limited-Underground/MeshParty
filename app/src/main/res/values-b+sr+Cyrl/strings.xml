@@ -322,7 +322,7 @@
     <string name="text_setup_sent">Подешавања су послата. Радио може да се поново покрене; MeshParty се поново повезује и проверава их.</string>
     <string name="text_connection_lost">Bluetooth веза је изгубљена.</string>
     <string name="text_status_reconnect_in">Поновно повезивање за %1$d с</string>
-    <string name="text_status_waiting_radio">Чекање радија…</string>
+    <string name="text_status_waiting_radio">Чека се радио…</string>
     <string name="text_status_bluetooth_off">Bluetooth је искључен</string>
     <string name="text_notice_bluetooth_off">Bluetooth је искључен на овом телефону.</string>
     <string name="text_notice_bluetooth_wait">MeshParty се поново повезује кад се Bluetooth опет укључи.</string>
