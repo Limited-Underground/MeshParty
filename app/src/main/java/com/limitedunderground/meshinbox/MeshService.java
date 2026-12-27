@@ -498,11 +498,14 @@ public final class MeshService extends Service {
         return problem == null ? null : sessions.get(network).rejectSend(problem);
     }
 
+    /** The problem is null once both radios have the message; onlyOn is the network that took it when the other did not. */
+    public record BothResult(Network onlyOn, String problem) {}
+
     /**
      * Sends one message on both networks, once each (0.3.0). Both are checked first, so a message
-     * one of them cannot take is sent on neither. Returns a problem, or null once both radios have it.
+     * one of them cannot take is sent on neither.
      */
-    public String sendBoth(Map<Network, RadioProtocol.Destination> destinations, String body) {
+    public BothResult sendBoth(Map<Network, RadioProtocol.Destination> destinations, String body) {
         for (Network network : Network.values()) {
             String problem = sendProblem(network, destinations.get(network), body);
             if (problem != null) return nothingSent(network, problem);
@@ -515,16 +518,17 @@ public final class MeshService extends Service {
             if (problem != null) {
                 if (sent == null) return nothingSent(network, problem);
                 sessions.get(network).rejectSend(problem);
-                return Text.t("text_both_partly", "Sent on %1$s only. %2$s: %3$s", sent.label(), network.label(), problem);
+                return new BothResult(sent, Text.t("text_both_partly", "Sent on %1$s only. %2$s: %3$s",
+                        sent.label(), network.label(), problem));
             }
             sent = network;
         }
-        return null;
+        return new BothResult(null, null);
     }
 
-    private String nothingSent(Network network, String problem) {
+    private BothResult nothingSent(Network network, String problem) {
         sessions.get(network).rejectSend(problem);
-        return Text.t("text_both_none", "Nothing was sent. %1$s: %2$s", network.label(), problem);
+        return new BothResult(null, Text.t("text_both_none", "Nothing was sent. %1$s: %2$s", network.label(), problem));
     }
 
     /** Why this message cannot be sent now, or null. Sends nothing. */

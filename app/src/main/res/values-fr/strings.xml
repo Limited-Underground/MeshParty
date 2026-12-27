@@ -586,5 +586,5 @@
     <string name="send_both_confirm">Envoyer sur les deux réseaux ?</string>
     <string name="text_both_none">Rien n\'a été envoyé. %1$s : %2$s</string>
     <string name="text_both_partly">Envoyé seulement sur %1$s. %2$s : %3$s</string>
-    <string name="whats_new_0_3_0">• Envoyer aux deux : choisis une destination sur Meshtastic et une sur MeshCore, et un seul appui envoie ton message sur les deux. Il s\'affiche comme un seul message avec la distribution de chaque réseau.\n• MeshParty attend une radio éteinte ou hors de portée et se reconnecte à son retour, même après une coupure du Bluetooth.</string>
+    <string name="whats_new_0_3_0">• Envoyer aux deux : choisissez une destination sur Meshtastic et une sur MeshCore, et un seul appui envoie votre message sur les deux. Il s\'affiche comme un seul message avec la distribution de chaque réseau.\n• MeshParty attend une radio éteinte ou hors de portée et se reconnecte à son retour, même après une coupure du Bluetooth.</string>
 </resources>

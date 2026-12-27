@@ -51,6 +51,21 @@ public class MeshCoreContactAddTest {
     }
 
     @Test
+    public void aMessageTooLongForTheLinkIsRefusedBeforeAnythingIsWritten() {
+        var friend = radio.destinations.get(0);
+        radio.largestFrame = 7 + 6 + 20;
+        protocol.checkSend(friend, "x".repeat(20));
+        assertTrue("checking sends nothing", radio.writes.isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> protocol.checkSend(friend, "x".repeat(21)));
+        assertThrows(IllegalArgumentException.class, () -> protocol.send(friend, "x".repeat(21)));
+        assertTrue(radio.writes.isEmpty());
+        // The connection is still there, and the longest text that fits is exactly the largest frame.
+        protocol.send(friend, "x".repeat(20));
+        assertEquals(1, radio.writes.size());
+        assertEquals(radio.largestFrame, radio.writes.get(0).length);
+    }
+
+    @Test
     public void sharesItsOwnContact() {
         String link = protocol.contactShare();
         assertEquals("meshcore://contact/add?name=Base%20Camp&public_key="
@@ -147,7 +162,12 @@ public class MeshCoreContactAddTest {
         boolean ready;
         String notice;
 
+        int largestFrame = 512;
+
         @Override public void write(byte[] frame) { writes.add(frame); }
+        @Override public void checkWrite(int bytes) {
+            if (bytes > largestFrame) throw new IllegalArgumentException("Too long for this link");
+        }
         @Override public void read() { }
         @Override public void ready() { ready = true; }
         @Override public void destinations(List<RadioProtocol.Destination> list) { destinations = list; }

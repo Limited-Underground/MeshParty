@@ -77,6 +77,10 @@ public final class MeshCoreProtocol implements RadioProtocol {
     private static final long POLL_INTERVAL_MS = 30_000;
     private static final long MAX_ACK_WAIT_MS = 120_000;
 
+    /** Bytes before the text: command, two bytes, time, and for a contact the start of its key. */
+    private static final int CHANNEL_TEXT_HEADER = 7;
+    private static final int DIRECT_TEXT_HEADER = CHANNEL_TEXT_HEADER + KEY_PREFIX_BYTES;
+
     private enum Operation { START, DEVICE, CONTACTS, CHANNEL, DRAIN, BATTERY, SEND_DIRECT, SEND_CHANNEL,
         SETUP_RADIO, SETUP_NAME, SETUP_ADVERT, SETUP_READ, JOIN_CHECK, JOIN_SET, JOIN_READ,
         LEAVE_CHECK, LEAVE_SET, LEAVE_READ, CONTACT_ADD }
@@ -272,6 +276,8 @@ public final class MeshCoreProtocol implements RadioProtocol {
                 || (operation != null && operation != Operation.DRAIN && operation != Operation.BATTERY)) {
             throw new IllegalStateException(Text.t("text_mc_busy", "MeshCore is still processing a message. Try again shortly."));
         }
+        // Refused here, a message too long for this connection does not drop it, as a failed command does.
+        link.checkWrite((destination.channel() ? CHANNEL_TEXT_HEADER : DIRECT_TEXT_HEADER) + bytes.length);
     }
 
     @Override
@@ -758,13 +764,13 @@ public final class MeshCoreProtocol implements RadioProtocol {
         Destination destination = outgoing.destination();
         if (destination.channel()) {
             int slot = Integer.parseInt(destination.id().substring("channel:".length()));
-            byte[] frame = ByteBuffer.allocate(7 + outgoing.text().length).order(ByteOrder.LITTLE_ENDIAN)
+            byte[] frame = ByteBuffer.allocate(CHANNEL_TEXT_HEADER + outgoing.text().length).order(ByteOrder.LITTLE_ENDIAN)
                     .put(SEND_CHANNEL).put((byte) 0).put((byte) slot)
                     .putInt((int) lastSendTimestamp).put(outgoing.text()).array();
             command(Operation.SEND_CHANNEL, frame);
         } else {
             Contact contact = contacts.get(destination.id());
-            byte[] frame = ByteBuffer.allocate(7 + KEY_PREFIX_BYTES + outgoing.text().length)
+            byte[] frame = ByteBuffer.allocate(DIRECT_TEXT_HEADER + outgoing.text().length)
                     .order(ByteOrder.LITTLE_ENDIAN).put(SEND_DIRECT).put((byte) 0).put((byte) 0)
                     .putInt((int) lastSendTimestamp).put(contact.wirePrefix()).put(outgoing.text()).array();
             command(Operation.SEND_DIRECT, frame);

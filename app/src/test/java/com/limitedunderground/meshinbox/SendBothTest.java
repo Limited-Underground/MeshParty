@@ -125,10 +125,12 @@ public class SendBothTest {
         type("Only here");
         find("Meshtastic", 1).performClick();
         idle();
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
         type("Only here");
         find("MeshCore", 1).performClick();
         idle();
         assertEquals(List.of("MESHTASTIC:Only here", "MESHCORE:Only here"), sent);
+        assertEquals("two messages, two cards", 2, count("Only here"));
     }
 
     @Test public void aMessageOneNetworkCannotTakeIsSentOnNeither() {
@@ -153,12 +155,26 @@ public class SendBothTest {
         assertEquals("Hello", composer().getText().toString());
         assertEquals("Sent on Meshtastic only. MeshCore: Busy.", ShadowToast.getTextOfLatestToast());
 
+        // The same text is not offered to both again: that would repeat the Meshtastic copy.
         breaks.clear();
+        assertFalse(find("Send to both").isEnabled());
+        assertTrue(find("MeshCore", 1).isEnabled());
+        click("Send to both");
+        assertEquals(1, sent.size());
+        find("MeshCore", 1).performClick();
+        idle();
+        assertEquals(List.of("MESHTASTIC:Hello", "MESHCORE:Hello"), sent);
+    }
+
+    @Test public void saysThatNothingWentOutWhenTheFirstNetworkFails() {
+        choose(MESHTASTIC);
+        choose(MESHCORE);
+        type("Hello");
         breaks.put(MESHTASTIC, "Queue full.");
-        sent.clear();
         click("Send to both");
         assertTrue(sent.isEmpty());
         assertEquals("Nothing was sent. Meshtastic: Queue full.", ShadowToast.getTextOfLatestToast());
+        assertTrue("can be tried again", find("Send to both").isEnabled());
     }
 
     @Test public void asksOnceForBothWhenChannelSendsAreConfirmed() {
@@ -185,6 +201,21 @@ public class SendBothTest {
         click("Meshtastic · # Hike (1)");
         assertFalse(shown("Send to both"));
         assertTrue(shown("Send via Meshtastic"));
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test public void aLongDestinationNameDoesNotPushItsButtonDown() {
+        ReflectionHelpers.setField(ReflectionHelpers.<Map<?, ?>>getField(service, "sessions").get(MESHCORE),
+                "destinations", List.of(new Destination("c".repeat(64), "Jo of the far northern mountain hut", false)));
+        choose(MESHTASTIC);
+        choose(MESHCORE);
+        View both = find("Send to both");
+        ViewGroup sends = (ViewGroup) both.getParent();
+        ViewGroup column = (ViewGroup) sends.getParent();
+        ViewGroup picks = (ViewGroup) column.getChildAt(column.indexOfChild(sends) - 1);
+        assertEquals(2, picks.getChildCount());
+        assertTrue("the name wraps", ((TextView) picks.getChildAt(1)).getLineCount() > 1);
+        assertEquals(picks.getChildAt(0).getTop(), picks.getChildAt(1).getTop());
     }
 
     private void choose(Network network) {

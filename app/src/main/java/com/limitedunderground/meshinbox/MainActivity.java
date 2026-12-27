@@ -188,6 +188,8 @@ public final class MainActivity extends Activity {
     private Button messagesTab;
     private LinearLayout threadHeader;
     private String draft = "";
+    // A draft that Send to both got out on one network only: not offered for both again until it changes.
+    private String sentOnOne;
     private LinearLayout root;
     private LinearLayout content;
     private LinearLayout messages;
@@ -225,6 +227,7 @@ public final class MainActivity extends Activity {
             browsing = state.getBoolean("browsing");
             threadKey = state.getString("thread");
             draft = state.getString("draft", "");
+            sentOnOne = state.getString("sent_on_one");
             pendingLink = state.getString("pendingLink");
             String choosing = state.getString("pendingPicker");
             if (choosing != null) pendingPicker = Network.valueOf(choosing);
@@ -402,6 +405,7 @@ public final class MainActivity extends Activity {
         state.putBoolean("browsing", browsing);
         state.putString("thread", threadKey);
         state.putString("draft", draft);
+        state.putString("sent_on_one", sentOnOne);
         if (pendingPicker != null) state.putString("pendingPicker", pendingPicker.name());
         if (pendingLink != null) state.putString("pendingLink", pendingLink);
         for (Network network : targets.keySet()) {
@@ -581,6 +585,7 @@ public final class MainActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
                 draft = text.toString();
+                if (!draft.equals(sentOnOne)) sentOnOne = null;
                 refreshRoutes();
             }
             @Override public void afterTextChanged(Editable text) {}
@@ -604,6 +609,9 @@ public final class MainActivity extends Activity {
 
         LinearLayout picks = horizontal();
         LinearLayout sends = horizontal();
+        // Not by text baseline: a long destination name on two lines would push its button down.
+        picks.setBaselineAligned(false);
+        sends.setBaselineAligned(false);
         for (Network network : Network.values()) {
             if (network == Network.MESHCORE) {
                 sendBoth = button(getString(R.string.send_to_both), tint, ink);
@@ -772,7 +780,8 @@ public final class MainActivity extends Activity {
         if (message.canResend() && state.ready() && Objects.equals(state.address(), message.radioAddress())
                 && state.destinations().contains(target)) {
             Button resend = button(getString(R.string.resend), networkFill(message.network()), networkInk(message.network()));
-            resend.setContentDescription(getString(R.string.resend_description, destinationLabel(target)));
+            resend.setContentDescription(getString(R.string.resend_description,
+                    message.network().label() + " · " + destinationLabel(target)));
             resend.setOnClickListener(view -> {
                 if (service == null) return;
                 String error = service.resend(message.id());
@@ -806,7 +815,7 @@ public final class MainActivity extends Activity {
         boolean canWrite = service != null && service.chatRulesAccepted();
         boolean both = true;
         for (Network network : routes.keySet()) both &= currentTarget(network, radioState(network)) != null;
-        showSendBoth(both, canWrite && !draft.trim().isEmpty());
+        showSendBoth(both, canWrite && !draft.trim().isEmpty() && sentOnOne == null);
         for (Network network : routes.keySet()) {
             Route controls = routes.get(network);
             RadioState state = radioState(network);
@@ -1047,7 +1056,7 @@ public final class MainActivity extends Activity {
             where.append(network.label()).append(" · ").append(destinationLabel(target.destination()));
         }
         String text = draft;
-        if (service == null || text.trim().isEmpty()) return;
+        if (service == null || text.trim().isEmpty() || sentOnOne != null) return;
         if (!service.chatRulesAccepted()) {
             showStartupWindows();
             return;
@@ -1070,10 +1079,12 @@ public final class MainActivity extends Activity {
             }
             destinations.put(network, chosen.get(network).destination());
         }
-        String error = service.sendBoth(destinations, text);
-        if (error != null) {
+        MeshService.BothResult result = service.sendBoth(destinations, text);
+        if (result.problem() != null) {
             // The text stays in the box, also when one network took it: the other can be tried alone.
-            notifyUser(error);
+            if (result.onlyOn() != null && draft.equals(text)) sentOnOne = text;
+            refreshRoutes();
+            notifyUser(result.problem());
             return;
         }
         if (draft.equals(text) && composer != null) composer.setText("");
