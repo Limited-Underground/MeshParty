@@ -4,7 +4,7 @@ Changes to the MeshParty Android app, newest first. Each version that reaches Go
 
 ## 0.2.10 (version code 21), in progress
 
-- Route check: tap a node on the Radios screen, or choose **Route to sender** in a message's actions, to see the way to it. On Meshtastic, **Check route** asks the mesh (a traceroute) and lists each radio on the way there and back with its signal. MeshParty sends this one small request only when you tap the button, at most once every 35 seconds, with your radio's own hop limit. On MeshCore the window shows how many repeaters are on the route your radio keeps, and nothing is sent.
+- Route check: tap a node on the Radios screen, or choose **Route to sender** in a message's actions, to see the way to it. On Meshtastic, **Check route** asks the mesh (a traceroute) and lists each radio on the way there and back with its signal. MeshParty sends this one small request only when you tap the button, with at least 30 seconds between requests and your radio's own hop limit. On MeshCore the window shows how many repeaters are on the route your radio keeps, and nothing is sent.
 - MeshCore: contacts whose route uses longer path entries (newer firmware) show their hop count too, instead of none.
 - More room for messages: the Messages filters (All, Meshtastic, MeshCore, Favourites, Conversations) sit in one row that scrolls sideways, the radio status is one line under the title, and the filters hide while you type.
 - After a change of app language, the last status line on a radio card (for example "Meshtastic reported an acknowledgement.") shows in the new language too, instead of the one it arrived in (I-451).

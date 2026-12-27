@@ -1118,7 +1118,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     /**
      * Asks the mesh for the route to a node (Meshtastic traceroute): one small request, only when
      * the user asks. The radio fills in its own hop limit. It takes one such request in 30 seconds
-     * and drops more without saying so; MeshService keeps to that. Returns the request's ID.
+     * and stable firmware drops more without an error; MeshService keeps to that. Returns the request's ID.
      */
     long checkRoute(String nodeId) {
         if (!ready || link == null) throw new IllegalStateException(Text.t("text_mt_not_connected", "Meshtastic is not connected."));

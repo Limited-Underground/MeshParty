@@ -565,7 +565,7 @@
     <string name="route_back">Nazad</string>
     <string name="route_you">Ti</string>
     <string name="route_unknown_radio">Nepoznat radio</string>
-    <string name="route_not_reported">Čvor nije javio ovaj put.</string>
+    <string name="route_not_reported">Čvor nije javio ovaj smer.</string>
     <string name="route_no_answer">Nema odgovora. Čvor je možda isključen, van dometa ili nema zajednički kanal.</string>
     <string name="route_refused">Radio nije mogao da proveri rutu (kod %1$d).</string>
     <string name="route_disconnected">Radio nije povezan.</string>

@@ -124,9 +124,11 @@ public final class MeshService extends Service {
     private static final long SETUP_READBACK_DELAY_MS = 4_000;
     // Longer than Meshtastic's retries and MeshCore's own acknowledgement wait.
     private static final long DELIVERY_TIMEOUT_MS = 180_000;
-    // Meshtastic firmware drops a second traceroute within 30 seconds without an error, counted
-    // from when it got the first; the margin covers a slow Bluetooth write.
+    // Meshtastic firmware takes one traceroute in 30 seconds, counted from when it got the last one,
+    // and stable versions drop another without an error. Bluetooth may deliver a request late, so the
+    // wait starts again when a check ends: by then the radio had the request.
     static final long ROUTE_CHECK_INTERVAL_MS = 35_000;
+    static final long ROUTE_CHECK_PAUSE_MS = 31_000;
     static final long ROUTE_CHECK_TIMEOUT_MS = 60_000;
 
     private final LocalBinder binder = new LocalBinder();
@@ -976,7 +978,7 @@ public final class MeshService extends Service {
         private List<RadioProtocol.Node> nodes = List.of();
         private RadioProtocol.Health health;
         private RadioProtocol.RouteCheck routeCheck;
-        /** Kept across reconnects, as the radio keeps counting. */
+        /** Kept across reconnects; firmware starts counting anew then, so at worst this waits longer than needed. */
         private long nextRouteCheck;
         /** Send ID from the protocol to the message it belongs to, until delivery is final. */
         private final Map<Long, Long> deliveries = new HashMap<>();
@@ -1127,6 +1129,9 @@ public final class MeshService extends Service {
                 public void routeCheck(RadioProtocol.RouteCheck check) {
                     if (!isCurrent(token)) return;
                     routeCheck = check;
+                    if (check.state() != RadioProtocol.RouteCheck.WAITING) {
+                        nextRouteCheck = Math.max(nextRouteCheck, SystemClock.elapsedRealtime() + ROUTE_CHECK_PAUSE_MS);
+                    }
                     publish();
                 }
 

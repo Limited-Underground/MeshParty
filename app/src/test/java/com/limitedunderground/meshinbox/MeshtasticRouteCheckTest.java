@@ -22,6 +22,7 @@ import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -45,7 +46,12 @@ public class MeshtasticRouteCheckTest {
     public void connect() throws Exception {
         protocol = new MeshtasticProtocol();
         radio = new Radio();
-        protocol.open(radio, radio);
+        connect(radio);
+        assertTrue(radio.ready);
+    }
+
+    private void connect(RadioProtocol.Events events) throws Exception {
+        protocol.open(radio, events);
         long nonce = Proto.parse(radio.writes.get(0)).number(3);
         receive(new ProtoWriter().binaryField(3, new ProtoWriter().varintField(1, OWN).bytes()).bytes());
         receive(node(OWN, "Base Camp", 0));
@@ -57,7 +63,6 @@ public class MeshtasticRouteCheckTest {
                     .binaryField(2, ChannelLinkTest.settings("", new byte[]{1})).varintField(3, slot == 0 ? 1 : 2).bytes()).bytes());
         }
         receive(new ProtoWriter().varintField(7, nonce).bytes());
-        assertTrue(radio.ready);
         radio.writes.clear();
     }
 
@@ -142,30 +147,95 @@ public class MeshtasticRouteCheckTest {
     }
 
     @Test
-    public void theServiceKeepsToTheRadiosLimitAndEndsAnUnansweredCheck() throws Exception {
-        MeshService service = Robolectric.setupService(MeshService.class);
-        Field sessions = MeshService.class.getDeclaredField("sessions");
-        sessions.setAccessible(true);
-        Object session = ((Map<?, ?>) sessions.get(service)).get(MeshService.Network.MESHTASTIC);
-        Field held = session.getClass().getDeclaredField("protocol");
-        held.setAccessible(true);
-        held.set(session, protocol);
+    public void aQueueRefusalEndsTheCheck() throws Exception {
+        long id = protocol.checkRoute(TARGET_ID);
+        receive(queueStatus(id, 0));
+        assertEquals("accepted by the radio is not the answer", RouteCheck.WAITING, radio.route.state());
+        receive(queueStatus(id, 38));
+        assertEquals(RouteCheck.REFUSED, radio.route.state());
+        assertEquals(38, radio.route.error());
+    }
 
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(120));
+    @Test
+    public void aLateAnswerToAnEarlierCheckDoesNotEndTheNewOne() throws Exception {
+        long first = protocol.checkRoute(TARGET_ID);
+        protocol.expireRoute(first);
+        long second = protocol.checkRoute(TARGET_ID);
+        receive(answer(TARGET, first, new long[0], new long[]{20}, new long[0], new long[]{20}));
+        protocol.expireRoute(first);
+        assertEquals(RouteCheck.WAITING, radio.route.state());
+        receive(answer(TARGET, second, new long[0], new long[]{20}, new long[0], new long[]{20}));
+        assertEquals(RouteCheck.DONE, radio.route.state());
+    }
+
+    @Test
+    public void theServiceWaitsLongEnoughEvenWhenBluetoothIsSlow() throws Exception {
+        MeshService service = connectedService();
         assertNull(service.checkRoute(TARGET_ID));
         long id = Proto.parse(radio.writes.get(0)).message(1).number(6);
+        // The answer after 20 s may belong to a request the radio only got a moment earlier.
+        idle(20);
         receive(answer(TARGET, id, new long[0], new long[]{20}, new long[0], new long[]{20}));
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30));
-        assertEquals("Your radio takes one route check every 30 seconds. Try again in 5 s.", service.checkRoute(TARGET_ID));
+        assertEquals(RouteCheck.DONE, service.routeCheck(MeshService.Network.MESHTASTIC).state());
+        idle(29);
+        assertEquals("Your radio takes one route check every 30 seconds. Try again in 2 s.", service.checkRoute(TARGET_ID));
         assertEquals("nothing sent too early", 1, radio.writes.size());
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
+        idle(2);
         assertNull(service.checkRoute(TARGET_ID));
         assertEquals(2, radio.writes.size());
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(59));
-        assertEquals(RouteCheck.WAITING, radio.route.state());
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
-        assertEquals(RouteCheck.NO_ANSWER, radio.route.state());
-        assertEquals("never repeated by itself", 2, radio.writes.size());
+    }
+
+    @Test
+    public void theServiceEndsAnUnansweredCheckAndNeverRepeatsIt() throws Exception {
+        MeshService service = connectedService();
+        assertNull(service.checkRoute(TARGET_ID));
+        idle(59);
+        assertEquals(RouteCheck.WAITING, service.routeCheck(MeshService.Network.MESHTASTIC).state());
+        idle(2);
+        assertEquals(RouteCheck.NO_ANSWER, service.routeCheck(MeshService.Network.MESHTASTIC).state());
+        idle(600);
+        assertEquals(1, radio.writes.size());
+    }
+
+    @Test
+    public void disconnectingDropsTheCheck() throws Exception {
+        MeshService service = connectedService();
+        assertNull(service.checkRoute(TARGET_ID));
+        service.disconnect(MeshService.Network.MESHTASTIC);
+        assertNull(service.routeCheck(MeshService.Network.MESHTASTIC));
+        idle(61);
+        assertNull(service.routeCheck(MeshService.Network.MESHTASTIC));
+        assertEquals("Meshtastic is not connected.", service.checkRoute(TARGET_ID));
+    }
+
+    /** A service whose Meshtastic session holds this simulated radio, without Bluetooth. */
+    private MeshService connectedService() throws Exception {
+        MeshService service = Robolectric.setupService(MeshService.class);
+        Object session = ((Map<?, ?>) field(service, "sessions").get(service)).get(MeshService.Network.MESHTASTIC);
+        field(session, "protocol").set(session, protocol);
+        field(session, "active").set(session, true);
+        Method events = session.getClass().getDeclaredMethod("protocolEvents", long.class);
+        events.setAccessible(true);
+        connect((RadioProtocol.Events) events.invoke(session, field(session, "generation").get(session)));
+        idle(120);
+        assertTrue(service.isConnected(MeshService.Network.MESHTASTIC));
+        radio.writes.clear();
+        return service;
+    }
+
+    private static Field field(Object owner, String name) throws Exception {
+        Field field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static void idle(int seconds) {
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds));
+    }
+
+    private static byte[] queueStatus(long request, int result) {
+        return new ProtoWriter().binaryField(11, new ProtoWriter().varintField(1, result)
+                .varintField(4, request).bytes()).bytes();
     }
 
     private static byte[] node(long number, String name, int channel) {
